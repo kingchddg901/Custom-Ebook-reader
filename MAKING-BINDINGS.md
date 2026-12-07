@@ -25,37 +25,63 @@ The authority on which faces exist is `reader/surfaces.py:KINDS`. Three other
 modules derive from it rather than repeating it, and a test fails if any of them
 disagrees — including this document's own table, in `README.md`.
 
-## The two halves
+## Where the art fits
 
 **Making the art is not in this repository, and cannot be.** It needs an image
-generator, a house style and somebody's judgement. What is here is everything
-downstream of the art: a format to hand it over in, a builder that turns it into
-what the shelf draws, an embedder that puts it in the books, and a verifier.
+generator, a house style and somebody's judgement. Everything on either side of
+it is here:
 
 ```
-your art  ──►  an assembly manifest  ──►  build_surfaces.py  ──►  embed_surfaces.py  ──►  verify_surfaces_embed.py
-(outside)      (JSON, outside)            (WebP, per book)        (into each epub)        (reads CRCs only)
+your books ──► house_spec.py ──► build_spec.py ──►  spec.json
+                                                       │
+                                                  [ make the art ]   ← not here
+                                                       │
+                                                       ▼
+                              an assembly manifest ──► build_surfaces.py ──► embed_surfaces.py ──► verify_surfaces_embed.py
+                              (JSON, written by you)   (WebP, per book)      (into each epub)      (reads CRCs only)
 ```
 
-The manifest is the contract. Produce one of those and everything after it is
-mechanical.
+Two contracts, and they are the only two things you have to get right.
+`spec.json` says **what art is needed** — every face of every book, at an exact
+pixel size, from the books' own word counts. The assembly manifest says **where
+the art ended up** and how to cut it. Produce those and the rest is mechanical.
+
+The manifest is the one piece you still have to write yourself, because only you
+know where your art landed. Its format is below, in full.
 
 ## The house geometry
 
-**Every number below is derived from seven inputs.** None of them is a free
-choice made per book, and none is a magic constant — which matters if you are
-binding a different library, because a mass-market paperback and a quarto want
-different numbers and the same arithmetic.
+**Every number below is a setting or derived from one.** None is a free choice
+made per book and none is a magic constant — which matters if you are binding a
+different library, because a mass-market paperback and a quarto want different
+numbers and the same arithmetic.
 
-| input | here | what it is |
+They live in `tools/house_spec.py`, which is where to change them:
+
+```
+python tools/house_spec.py                    the defaults and what they imply
+python tools/house_spec.py --template > mine.json     a spec to edit
+python tools/house_spec.py --spec mine.json --words 95000
+```
+
+| setting | here | what it is |
 | --- | --- | --- |
 | `words_per_page` | 333 | a standard hardback setting |
+| `min_pages` | 32 | below this a spine is too thin to letter |
 | `leaf_mm` | 0.095 | one sheet of book paper; two pages to a leaf |
 | `case_mm` | 5.5 | two boards and the hinge |
 | `trim_mm` | 155 | the width of the front board |
 | `trim_px` | 1024 | the width the covers are authored at |
 | `page_height_px` | 1536 | the height every face is authored at |
 | `square_mm` | 3.0 | the board's overhang past the paper, at head, tail and fore-edge |
+| `board_mm` | 2.5 | the thickness of the board itself |
+| `board_px` | 14 | what a board is actually drawn at; see below |
+| `edge_fraction` | 0.07 | how much of the cover's own edge is sampled for its colours |
+
+`square_mm` and `board_mm` are two different measurements and are easy to
+conflate — one is how far the board overhangs the paper, the other is how thick
+the board is. The first version of `house_spec.py` derived the board width from
+the square and so reported 20 px where the record says 17.
 
 Everything else follows:
 
@@ -74,10 +100,12 @@ So the **232.5 mm trim height is a consequence, not a setting** — it is what a
 the 1496 px paper band and the 1004 px head and tail are the square, in pixels,
 taken off the trim. Change `trim_mm` and all of them move together.
 
-The one number that is *not* derived is the **board width, 14 px**, which was set
-by eye after the arithmetic offered 17 px (2.5 mm). Boards are a visual judgement
-at shelf size, so that one is allowed to be a preference — but it is a preference
-that has to be declared, and `board_width_px_at_1536` in the manifest is where.
+The one setting that is a **judgement rather than a measurement is `board_px`,
+14**. `board_mm × px_per_mm` gives 17, and 14 was chosen by eye, because a board
+is judged at shelf size and not in a table. That is allowed — but it has to be
+declared, so `house_spec.py` always reports `board_px_if_derived` beside it and
+the manifest carries `board_width_px_at_1536`. A deliberate override should never
+be indistinguishable from a measurement.
 
 The paragraphs below describe the result for this library.
 
@@ -250,7 +278,47 @@ the cover the binding was designed around.
 
 ## Running it
 
-`config.json` needs `surfaces_manifest` pointing at the manifest file. Then:
+### 1. Decide the house, and see what it does
+
+```
+python tools/house_spec.py --template > house.json      edit this
+python tools/house_spec.py --spec house.json            check what it implies
+```
+
+It prints the settings, everything derived from them, and what a book of each
+length becomes — so a change to `words_per_page` or `trim_mm` can be looked at
+before any art is made. Changing a setting is free; the art it invalidates is
+not.
+
+### 2. Build the spec from your own books
+
+```
+python tools/build_spec.py --out spec.json --spec house.json
+python tools/build_spec.py --out spec.json --only 20          a look first
+python tools/build_spec.py --out spec.json --library D:/books
+```
+
+This walks the folder, counts the words in each book's own text, and writes
+every book with the exact pixel size of each of its six faces. That file is the
+brief for whoever makes the art. It records the settings and the derived
+constants beside the books, because art whose spec is not recorded cannot be
+checked afterwards.
+
+Two refusals it makes rather than trusting itself: it will not write its output
+inside the library, and `--exclude` / `--exclude-from` take relative paths that
+are matched **before anything opens the file** — a library can hold a book that
+is corrupt, enormous, or simply ruled out. A misspelled exclusion is reported
+rather than ignored, because an exclusion that matches nothing looks exactly
+like protection.
+
+The defaults reproduce the library this was recovered from exactly: **1,149 of
+1,149 spine widths identical** to a manifest produced by a different
+implementation before `house_spec.py` existed. (The 1,150th is the excluded
+book.)
+
+### 3. Make the art, then build the faces
+
+`config.json` needs `surfaces_manifest` pointing at the assembly manifest. Then:
 
 ```
 python tools/build_surfaces.py                 build what is missing
@@ -268,7 +336,7 @@ It also writes `surfaces.json`, which is what the shelf reads. Its `rev` is
 construction** — a hand-bumped revision was tried first and forgotten within the
 hour, which is how a year-long `immutable` cache served week-old art.
 
-Then put them in the books:
+### 4. Put them in the books
 
 ```
 python tools/embed_surfaces.py                 adds bookreader/ to each epub
@@ -289,17 +357,8 @@ an embed, because it expects only the cover to differ.
 
 Said plainly, because the gap is the point of this document.
 
-**The seven inputs are hard-coded where the spec is built, not settable.** They
-are module constants in two files, each consumed by two or three lines of
-arithmetic, and each already written into the spec's own output — so the spec
-describes its inputs even though nothing can currently vary them. Exposing them
-is a small change in a place no part of this repository depends on: the builder
-here reads the *manifest*, whose faces carry absolute `w` and `h`, and never
-recomputes any of this.
-
-**The spec builder and the batch checkers are outside this repository.** They
-build `library-spines.json` from the library and check a delivered batch against
-it — board declared *and* the board PNG measured, block against the text block,
+**The batch checkers are outside this repository.** They check a delivered batch
+against the spec — board declared *and* the board PNG measured, block against the text block,
 face against `14 + block + 14`, paper at `y = 20`, spine PNG at `spine_px × 1536`,
 back at 1024 × 1536, head and tail at `1004 × block`. Everything in that list is
 checkable from the numbers in this document, so they are reproducible from it,

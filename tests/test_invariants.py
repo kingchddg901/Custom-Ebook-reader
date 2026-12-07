@@ -7968,6 +7968,25 @@ class WhatThePublicRepoPromises(unittest.TestCase):
                          "read by tools/build_surfaces.py but not written down in "
                          "MAKING-BINDINGS.md: %s" % undocumented)
 
+    def test_the_binding_document_lists_every_setting_there_is(self):
+        """The settings table is the part somebody changes, so a setting missing
+        from it is a setting nobody knows they have.
+
+        Derived from tools/house_spec.py's own DEFAULTS rather than counted here,
+        so adding a twelfth setting turns this red instead of leaving the table
+        quietly describing eleven of twelve.
+        """
+        sys.path.insert(0, os.path.join(self.root, "tools"))
+        import house_spec
+        doc = self.read("MAKING-BINDINGS.md")
+        self.assertGreater(len(house_spec.DEFAULTS), 5,
+                           "no settings found; has the module been rewritten?")
+        missing = sorted(k for k in house_spec.DEFAULTS
+                         if not re.search(r"`%s`" % re.escape(k), doc))
+        self.assertEqual([], missing,
+                         "settings of tools/house_spec.py that MAKING-BINDINGS.md "
+                         "never names: %s" % missing)
+
     def test_the_binding_document_states_the_geometry_it_was_measured_from(self):
         """The arithmetic is the part somebody else actually needs, and it is the
         part a later tidy-up would round off. Two relationships held for 1,150 of
@@ -7999,6 +8018,57 @@ class WhatThePublicRepoPromises(unittest.TestCase):
                           "build_surfaces.py has %s = %s and the document does "
                           "not say so" % (const, m.group(1)))
 
+    def test_no_file_carries_a_control_character(self):
+        """A backslash written through a Python string literal becomes a control
+        character, silently, and then prints as though it were intact.
+
+        `D:\\books` in a patch script became D:<0x08>ooks in MAKING-BINDINGS.md --
+        `\\b` is a backspace. Nothing showed it: grep printed the line normally and
+        so did the terminal, because a backspace is invisible in both. It was
+        found only by scanning for ordinals by hand, which is not a thing anyone
+        remembers to do, which is why it is now a test.
+
+        \\a \\b \\f \\v are all in this class and only \\s warns in a regex, so
+        prefer the editing tools for anything with a backslash in it and let this
+        catch the times you don't. Tab, carriage return and newline are allowed
+        because files legitimately contain them.
+
+        THE OBVIOUS CONDITION IS WRONG, and this test shipped with it for about a
+        minute: `ord(c) < 9 or 13 < ord(c) < 32` reads as "control characters
+        except the whitespace ones", but 9 to 13 is tab, newline, VERTICAL TAB,
+        FORM FEED, carriage return -- so it quietly permits \\v and \\f, two of the
+        four escapes this exists to catch. A bell and a backspace fired; a
+        vertical tab did not, and only injecting all three found it. Name the
+        three that are allowed instead of describing a numeric band.
+        """
+        skip_dirs = {".git", "__pycache__", ".pytest_cache", "build",
+                     ".venv", "venv", "node_modules"}
+        texty = (".py", ".md", ".kt", ".kts", ".js", ".css", ".html", ".txt",
+                 ".csv", ".toml", ".cmd", ".xml", ".json")
+        bad, looked = [], 0
+        for base, dirs, files in os.walk(self.root):
+            dirs[:] = [d for d in dirs if d not in skip_dirs]
+            for f in files:
+                if not (f.endswith(texty) or f in (".gitignore", ".gitattributes",
+                                                   "LICENSE")):
+                    continue
+                p = os.path.join(base, f)
+                try:
+                    with io.open(p, encoding="utf-8") as fh:
+                        body = fh.read()
+                except (UnicodeDecodeError, OSError):
+                    continue
+                looked += 1
+                for i, c in enumerate(body):
+                    if ord(c) < 32 and c not in "\t\n\r":
+                        bad.append("%s offset %d: %s"
+                                   % (os.path.relpath(p, self.root), i, hex(ord(c))))
+        self.assertGreater(looked, 20, "almost nothing was scanned, so a pass here "
+                                       "means nothing; has the tree moved?")
+        self.assertEqual([], bad, "control characters, almost certainly a "
+                                  "backslash escape that was taken literally: %s"
+                                  % bad)
+
     def test_the_import_receipts_cannot_be_committed_again(self):
         """Each one records a `src` per book: an absolute local path, often with
         the download site in the filename. Untracking them was a one-off; this is
@@ -8013,6 +8083,310 @@ class WhatThePublicRepoPromises(unittest.TestCase):
             if n.startswith("import-") and n.endswith(".json"):
                 self.assertTrue(fnmatch.fnmatch("data/" + n, rule),
                                 "%s is a receipt the rule does not match" % n)
+
+
+class TheHouseSpecIsSettable(unittest.TestCase):
+    """The binding geometry used to be module constants in two scripts, which
+    works exactly once. tools/house_spec.py makes it eleven settings with every
+    other number derived, so the same arithmetic binds somebody else's library.
+
+    These tests are arithmetic only: no library, no Pillow, no art. That is the
+    point of having the derivations in one place -- they became checkable.
+
+    The values asserted at the defaults are not chosen here. They were recovered
+    from a 1,150-book library already bound to them, and the whole-library check
+    lives in `test_the_defaults_reproduce_the_library_they_came_from`.
+    """
+
+    def spec(self, **over):
+        sys.path.insert(0, os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+        import house_spec
+        return house_spec, house_spec.load(**over)
+
+    def test_the_defaults_derive_the_numbers_the_art_was_authored_to(self):
+        H, s = self.spec()
+        self.assertAlmostEqual(H.px_per_mm(s), 6.6065, places=4)
+        self.assertAlmostEqual(H.trim_height_mm(s), 232.5, places=1)
+        self.assertEqual(H.page_block_w(s), 1004)
+        self.assertEqual(H.page_block_h(s), 1496)
+
+    def test_the_derived_board_comes_from_the_board_and_not_the_square(self):
+        """The first version of the module derived board_px from `square_mm` and
+        so reported 20 px where the record says 17. They are two different
+        measurements -- the square is how far the board overhangs the paper, the
+        board is how thick the board is -- and they are close enough to conflate.
+
+        RED if they are crossed again: square_mm 3.0 gives 20, board_mm 2.5
+        gives 17, so the two cannot both be right and this says which.
+        """
+        H, s = self.spec()
+        self.assertEqual(H.board_px_if_derived(s), 17)
+        self.assertNotEqual(H.board_px_if_derived(s), int(round(H.square_px(s))))
+        # And moving the square must not move the derived board at all.
+        _, wider = self.spec(square_mm=5.0)
+        self.assertEqual(H.board_px_if_derived(wider), 17)
+        self.assertNotEqual(H.page_block_w(wider), H.page_block_w(s))
+
+    def test_the_board_is_a_declared_judgement_not_a_measurement(self):
+        """14 px was chosen by eye against an arithmetic 17. The setting exists so
+        the gap is visible; `constants` must report both or the override becomes
+        indistinguishable from a measurement."""
+        H, s = self.spec()
+        c = H.constants(s)
+        self.assertEqual(c["board_px_at_1536"], 14)
+        self.assertEqual(c["board_px_if_derived"], 17)
+
+    def test_words_per_page_is_what_actually_moves_a_spine(self):
+        """The setting that started this. Halving the words a page fits doubles the
+        pages and so thickens every spine; it must move the spine width and leave
+        the cover and the page block alone.
+
+        99,900 words rather than a round 100,000 on purpose: 100,000 / 333 rounds
+        to 300 and 100,000 / 166.5 rounds to 601, so the doubling is off by one
+        for no interesting reason. A tolerance of +/-1 would have hidden a real
+        error instead, so the input is chosen to divide exactly -- 300 pages and
+        600 -- and the assertion stays exact.
+        """
+        H, a = self.spec()
+        _, b = self.spec(words_per_page=166.5)
+        self.assertEqual(300, H.pages(a, 99900))
+        self.assertEqual(600, H.pages(b, 99900))
+        self.assertGreater(H.spine_px(b, H.pages(b, 99900)),
+                           H.spine_px(a, H.pages(a, 99900)))
+        self.assertEqual(H.faces(a, 99900)["front"], H.faces(b, 99900)["front"])
+        self.assertEqual(H.page_block_w(a), H.page_block_w(b))
+
+    def test_the_trim_rescales_everything_together(self):
+        """"Size of the books as an input": declaring the cover to be a different
+        width in millimetres must move the mm-to-px bridge and everything built on
+        it, because that is what makes this general rather than one shelf's."""
+        H, a = self.spec()
+        _, b = self.spec(trim_mm=110.0)          # a mass-market paperback
+        self.assertGreater(H.px_per_mm(b), H.px_per_mm(a))
+        self.assertLess(H.trim_height_mm(b), H.trim_height_mm(a))
+        self.assertNotEqual(H.page_block_w(b), H.page_block_w(a))
+        self.assertGreater(H.spine_px(b, 300), H.spine_px(a, 300))
+
+    def test_a_short_book_still_gets_a_letterable_spine(self):
+        H, s = self.spec()
+        self.assertEqual(H.pages(s, 0), s["min_pages"])
+        self.assertEqual(H.pages(s, 10), s["min_pages"])
+        self.assertGreater(H.spine_px(s, H.pages(s, 0)), 0)
+
+    def test_every_face_has_a_size_and_only_the_thickness_varies(self):
+        H, s = self.spec()
+        thin, fat = H.faces(s, 20000), H.faces(s, 400000)
+        self.assertEqual(sorted(thin), ["back", "fore_edge", "front", "head",
+                                        "spine", "tail"])
+        for k in ("front", "back"):
+            self.assertEqual(thin[k], fat[k], "%s must not vary by book" % k)
+        for k in ("spine", "fore_edge", "head", "tail"):
+            self.assertNotEqual(thin[k], fat[k], "%s must vary with thickness" % k)
+        # The fore-edge is a board, the block, and a board -- exactly.
+        board = s["board_px"]
+        self.assertEqual(fat["fore_edge"][0], board + fat["spine"][0] + board)
+        self.assertEqual(fat["head"][1], fat["spine"][0])
+
+    def test_a_spec_that_cannot_describe_a_book_is_refused_by_name(self):
+        """Every one of these is a way somebody editing a JSON file gets it wrong,
+        and each must fail with the setting named rather than producing art sizes
+        that are quietly nonsense."""
+        H, _ = self.spec()
+        bad = [
+            ({"nonsense": 1}, "nonsense"),
+            ({"leaf_mm": 0}, "leaf_mm"),
+            ({"case_mm": -2}, "case_mm"),
+            ({"words_per_page": "lots"}, "words_per_page"),
+            ({"trim_px": 1024.5}, "trim_px"),
+            ({"edge_fraction": 1.5}, "edge_fraction"),
+            ({"square_mm": 400.0}, "square_mm"),
+            ({"board_px": 900}, "board_px"),
+        ]
+        for over, named in bad:
+            with self.assertRaises(H.SpecError) as caught:
+                H.validate(dict(H.DEFAULTS, **over))
+            self.assertIn(named, str(caught.exception),
+                          "the refusal for %r should name %r, said %r"
+                          % (over, named, str(caught.exception)))
+
+    def test_a_spec_missing_a_setting_is_refused_rather_than_defaulted(self):
+        """validate() is the gate; defaulting a missing setting there would let a
+        half-written spec through and silently bind to a value nobody chose.
+        load() is where defaults belong, and it fills them before validating."""
+        H, _ = self.spec()
+        short = dict(H.DEFAULTS)
+        del short["case_mm"]
+        with self.assertRaises(H.SpecError) as caught:
+            H.validate(short)
+        self.assertIn("case_mm", str(caught.exception))
+        self.assertEqual(H.load()["case_mm"], H.DEFAULTS["case_mm"])
+
+    def test_a_spec_round_trips_through_json(self):
+        H, s = self.spec()
+        d = tempfile.mkdtemp(prefix="spec-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        p = os.path.join(d, "mine.json")
+        with io.open(p, "w", encoding="utf-8") as fh:
+            json.dump({"words_per_page": 250.0, "trim_mm": 140.0}, fh)
+        got = H.load(p)
+        self.assertEqual(got["words_per_page"], 250.0)
+        self.assertEqual(got["trim_mm"], 140.0)
+        self.assertEqual(got["case_mm"], H.DEFAULTS["case_mm"],
+                         "a partial spec must keep the defaults it omits")
+
+    @unittest.skipUnless(HAVE_LIB, "library not present")
+    def test_the_defaults_reproduce_the_library_they_came_from(self):
+        """The arithmetic was recovered from a library already bound to it, so the
+        test that matters is whether it still reproduces that library exactly.
+
+        Reads the manifest only if it is there; the spine widths it checks against
+        were produced by a different implementation, in a different file, before
+        this module existed.
+        """
+        H, s = self.spec()
+        man = os.path.join(os.path.expanduser("~"), "Documents", "ChatGPT",
+                           "Covers", "Book Surfaces", "Assembly",
+                           "Library assembly.json")
+        if not os.path.isfile(man):
+            self.skipTest("no assembly manifest on this machine")
+        with io.open(man, encoding="utf-8") as fh:
+            books = json.load(fh)["books"]
+        self.assertGreater(len(books), 100)
+        bad = []
+        for b in books:
+            he = b["house_edition"]
+            if H.spine_px(s, he["pages"]) != he["spine_px"]:
+                bad.append((b["title"], H.spine_px(s, he["pages"]), he["spine_px"]))
+            if b["faces"]["head"]["w"] != H.page_block_w(s):
+                bad.append((b["title"], "head w", b["faces"]["head"]["w"]))
+        self.assertEqual([], bad[:5],
+                         "the defaults no longer reproduce the library they were "
+                         "taken from (%d of %d disagree)" % (len(bad), len(books)))
+
+
+class BuildingASpecLeavesTheLibraryAlone(unittest.TestCase):
+    """tools/build_spec.py walks a folder of epubs and opens every one of them,
+    which is two hazards: it could write its output into the library, and it could
+    open a book that must not be opened.
+
+    The second is not hypothetical. The first version of the tool had no exclusion
+    option at all, and the library it was written against contains one book that
+    must never be opened -- so the first full run was stopped before it got there.
+    The guard is a path check made BEFORE anything reads the file, which is the
+    only kind that counts.
+    """
+
+    def tool(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sys.path.insert(0, os.path.join(root, "tools"))
+        import build_spec
+        return build_spec
+
+    def library(self, extra=None):
+        """A two-book library: one real epub, and one file that is not a zip.
+
+        The broken one is the instrument. If the tool opens it, it says so in
+        `notes`; if the tool is told to exclude it, it must not appear there at
+        all -- which is how "skipped by path" is told apart from "read and
+        discarded".
+        """
+        d = tempfile.mkdtemp(prefix="speclib-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        sub = os.path.join(d, "A Series")
+        os.makedirs(sub)
+        with io.open(os.path.join(sub, "01 - Real.epub"), "wb") as fh:
+            fh.write(epub_bytes(title="Real", chapters=3, words=900))
+        with io.open(os.path.join(sub, "02 - Forbidden.epub"), "wb") as fh:
+            fh.write(b"this is not a zip and opening it is the failure")
+        return d
+
+    def run_tool(self, args):
+        bs = self.tool()
+        out = io.StringIO()
+        old = sys.stdout
+        sys.stdout = out
+        try:
+            rc = bs.main(args)
+        finally:
+            sys.stdout = old
+        return rc, out.getvalue()
+
+    def test_it_refuses_to_write_into_the_library(self):
+        lib = self.library()
+        with self.assertRaises(SystemExit) as caught:
+            self.run_tool(["--library", lib, "--out",
+                           os.path.join(lib, "spec.json")])
+        self.assertIn("refusing to write inside the library", str(caught.exception))
+        self.assertFalse(os.path.exists(os.path.join(lib, "spec.json")),
+                         "and it must not have written it first")
+
+    def test_an_excluded_book_is_never_opened(self):
+        lib = self.library()
+        d = tempfile.mkdtemp(prefix="specout-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        out = os.path.join(d, "spec.json")
+
+        # Without the exclusion the broken file IS opened, and the tool says so.
+        self.run_tool(["--library", lib, "--out", out, "--quiet"])
+        with io.open(out, encoding="utf-8") as fh:
+            got = json.load(fh)
+        self.assertTrue(any("could not be read" in n for n in got["notes"]),
+                        "the broken book should have been opened and reported; if "
+                        "not, this test is no longer measuring anything: %s"
+                        % got["notes"])
+
+        # With it, the path is matched first and the file is never touched.
+        self.run_tool(["--library", lib, "--out", out, "--quiet",
+                       "--exclude", "A Series/02 - Forbidden.epub"])
+        with io.open(out, encoding="utf-8") as fh:
+            got = json.load(fh)
+        self.assertFalse(any("could not be read" in n for n in got["notes"]),
+                         "an excluded book was opened anyway: %s" % got["notes"])
+        self.assertTrue(any("excluded, not opened" in n for n in got["notes"]))
+        self.assertEqual(1, len(got["books"]))
+
+    def test_an_exclusion_that_matches_nothing_is_reported(self):
+        """A misspelled exclusion is the dangerous kind: it looks like protection
+        and is not. Of the library's own books none would be skipped, and the one
+        that should have been would be opened."""
+        lib = self.library()
+        d = tempfile.mkdtemp(prefix="specout-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        out = os.path.join(d, "spec.json")
+        self.run_tool(["--library", lib, "--out", out, "--quiet",
+                       "--exclude", "A Series/02 - Forbiden.epub"])
+        with io.open(out, encoding="utf-8") as fh:
+            got = json.load(fh)
+        self.assertTrue(any("excluded but not present" in n for n in got["notes"]),
+                        "a typo in an exclusion must be reported, not ignored: %s"
+                        % got["notes"])
+
+    def test_the_spec_it_writes_carries_what_it_was_built_from(self):
+        """A spec that does not record its own settings cannot be checked later,
+        and the art built from it becomes unexplainable."""
+        lib = self.library()
+        d = tempfile.mkdtemp(prefix="specout-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        out = os.path.join(d, "spec.json")
+        self.run_tool(["--library", lib, "--out", out, "--quiet",
+                       "--exclude", "A Series/02 - Forbidden.epub"])
+        with io.open(out, encoding="utf-8") as fh:
+            got = json.load(fh)
+        self.assertEqual("bookreader-binding-spec-1", got["format"])
+        for k in ("words_per_page", "leaf_mm", "case_mm", "trim_mm", "trim_px",
+                  "page_height_px", "square_mm", "board_mm", "board_px",
+                  "min_pages", "edge_fraction"):
+            self.assertIn(k, got["settings"], "the spec must record %s" % k)
+        for k in ("px_per_mm", "trim_height_mm", "page_block_w", "page_block_h"):
+            self.assertIn(k, got["constants"])
+        b = got["books"][0]
+        self.assertEqual(sorted(b["faces"]), ["back", "fore_edge", "front", "head",
+                                              "spine", "tail"])
+        self.assertEqual("words", b["house_edition"]["basis"])
+        self.assertGreater(b["house_edition"]["words"], 0,
+                           "the word count is what sets the thickness; zero means "
+                           "the text was never measured")
 
 
 if __name__ == "__main__":
