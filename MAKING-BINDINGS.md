@@ -42,9 +42,44 @@ mechanical.
 
 ## The house geometry
 
-All art is authored **1536 px tall**, which stands for a trim height of
-**232.5 mm**. That single correspondence is what lets a spine width in
-millimetres become a width in pixels.
+**Every number below is derived from seven inputs.** None of them is a free
+choice made per book, and none is a magic constant — which matters if you are
+binding a different library, because a mass-market paperback and a quarto want
+different numbers and the same arithmetic.
+
+| input | here | what it is |
+| --- | --- | --- |
+| `words_per_page` | 333 | a standard hardback setting |
+| `leaf_mm` | 0.095 | one sheet of book paper; two pages to a leaf |
+| `case_mm` | 5.5 | two boards and the hinge |
+| `trim_mm` | 155 | the width of the front board |
+| `trim_px` | 1024 | the width the covers are authored at |
+| `page_height_px` | 1536 | the height every face is authored at |
+| `square_mm` | 3.0 | the board's overhang past the paper, at head, tail and fore-edge |
+
+Everything else follows:
+
+```
+px_per_mm     = trim_px / trim_mm                         = 6.6065
+pages         = max(32, round(words / words_per_page))
+spine_mm      = round((pages / 2) × leaf_mm + case_mm, 2)
+spine_px      = round(spine_mm × px_per_mm)
+page_block_h  = round(page_height_px − 2 × square_mm × px_per_mm)   = 1496
+page_block_w  = round(trim_px − square_mm × px_per_mm)              = 1004
+trim_height   = page_height_px / px_per_mm                          = 232.5 mm
+```
+
+So the **232.5 mm trim height is a consequence, not a setting** — it is what a
+1536 px face means once a 1024 px cover is declared to be 155 mm wide. Likewise
+the 1496 px paper band and the 1004 px head and tail are the square, in pixels,
+taken off the trim. Change `trim_mm` and all of them move together.
+
+The one number that is *not* derived is the **board width, 14 px**, which was set
+by eye after the arithmetic offered 17 px (2.5 mm). Boards are a visual judgement
+at shelf size, so that one is allowed to be a preference — but it is a preference
+that has to be declared, and `board_width_px_at_1536` in the manifest is where.
+
+The paragraphs below describe the result for this library.
 
 | face | size | notes |
 | --- | --- | --- |
@@ -78,27 +113,36 @@ The 20 px inset is what makes the paper sit *between* the boards rather than
 flush with them, and `recess_color` fills what shows behind it — one dark colour
 per book, taken from that book's own palette.
 
-### Where `spine_px` comes from
+### Where `spine_px` comes from, checked against the library
 
-Two relationships hold for **1,150 of 1,150 books**, so they can be stated as
-arithmetic:
+The arithmetic above was read out of the spec builder. Checked against the
+manifest it produced, two relationships hold for **1,150 of 1,150 books**:
 
 ```
 spine_mm = text_block_mm + 5.50
 spine_px = round(spine_mm × 1536 / 232.5)
 ```
 
-The 5.50 mm is the case — two boards and the joints — and it is identical for
-every book, which is why no spine width moved when the board was re-measured
-from 17 px to 14.
+Those are the same two formulas with `case_mm` and the implied trim height
+substituted in, which is the point: the spec and the art agree exactly, book by
+book, with no exceptions to explain.
 
-The other quantities in `house_edition` are **supplied by the spec, not derived
-here**, and the document is deliberately not pretending otherwise: mm per leaf
-clusters at about 0.095 (so roughly 95 µm paper) but `text_block_mm` equals
-`round(leaves × 0.095, 2)` for only 524 of 1,150, and `pages` equals
-`leaves × 2` for only 572. Those are presentational roundings of quantities
-computed upstream from a word count — `basis` says which. **Treat them as given
-and only rely on the two formulas above.**
+**Thickness comes from the book's own text, not from a catalogue.** The word
+count is measured out of the epub, and the whole library is then treated as one
+imagined reprint in a single binding. Real hardback page counts were tried first
+and abandoned on the evidence: on the single best case available — one series,
+one publisher, one typesetting — a catalogue gave characters-per-page spanning
+1,525 to 3,771, with **42% of pairs inverted**, the longer book reporting fewer
+pages. That would have been visible on the shelf as a thin book where a fat one
+belongs. One honest setting applied to every book beats a lookup that is wrong
+two times in five.
+
+Two quantities in `house_edition` are roundings of the chain above rather than
+inputs, and the document says so rather than offering a formula that nearly
+works: `text_block_mm` equals `round(leaves × 0.095, 2)` for only 524 of 1,150
+and `pages` equals `leaves × 2` for only 572, because `leaves` is stored as a
+whole number of sheets and an odd page count loses the half. **Rely on
+`spine_px`; treat `pages` and `leaves` as description.**
 
 ## The manifest
 
@@ -244,6 +288,14 @@ an embed, because it expects only the cover to differ.
 ## What is not here
 
 Said plainly, because the gap is the point of this document.
+
+**The seven inputs are hard-coded where the spec is built, not settable.** They
+are module constants in two files, each consumed by two or three lines of
+arithmetic, and each already written into the spec's own output — so the spec
+describes its inputs even though nothing can currently vary them. Exposing them
+is a small change in a place no part of this repository depends on: the builder
+here reads the *manifest*, whose faces carry absolute `w` and `h`, and never
+recomputes any of this.
 
 **The spec builder and the batch checkers are outside this repository.** They
 build `library-spines.json` from the library and check a delivered batch against
