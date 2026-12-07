@@ -73,6 +73,12 @@ embedded it, so re-running is incremental.
 - `tools/verify_surfaces_embed.py` — checks a whole library afterwards by reading
   **central-directory CRCs only**, so it can verify a book without opening it
 
+**[`MAKING-BINDINGS.md`](MAKING-BINDINGS.md) is how you do this for your own library.**
+The house geometry with the two formulas that held for all 1,150 books, the complete
+assembly-manifest format the builder reads, what to share between books and why that is
+most of the work, and the commands in order. Making the art needs an image generator and
+a house style and so is not in here; everything downstream of the art is.
+
 ## The phone
 
 `android/` is an Android app that serves the reader's own URLs to its own WebView, so
@@ -100,9 +106,9 @@ refuses HUFF/CDIC compression by name rather than producing something broken.
 python -m unittest tests.test_invariants
 ```
 
-388 tests, standard-library `unittest`, no pytest. All 388 are collected whether or not
-a library is present; **365 of them run with no library on the machine at all, and
-nothing fails or errors** — 352 if Pillow is absent too. The rest skip through explicit
+390 tests, standard-library `unittest`, no pytest. All 390 are collected whether or not
+a library is present; **367 of them run with no library on the machine at all, and
+nothing fails or errors** — 354 if Pillow is absent too. The rest skip through explicit
 guards, and one class-level skip stands in for 23 tests at once, which is why the number
 printed on this machine is higher without any test having appeared or vanished. Each
 test is written so it can actually fail, and most carry a note saying what makes it red.

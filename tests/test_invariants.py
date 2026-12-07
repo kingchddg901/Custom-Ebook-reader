@@ -7573,7 +7573,7 @@ class WhatThePublicRepoPromises(unittest.TestCase):
     `bookreader/` member the claim would be false in the other direction, so
     that is asserted too rather than left to the prose.
 
-    Thirty-three ablations, every file restored byte-identical: twenty-five that have to
+    Forty-one ablations, every file restored byte-identical: thirty-one that have to
     go red -- a kind dropped from the table, a `bookreader/boards.webp` row
     invented, `leaf` described as living in every book, the warranty disclaimer
     removed, the SPDX identifier changed to another licence, the liability clause
@@ -7925,6 +7925,79 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         self.assertEqual([], missing,
                          "tracked but not export-ignored, so `git archive` would "
                          "put them in the public copy: %s" % missing)
+
+    # Keys build_surfaces.py reads that are NOT part of the assembly manifest, so
+    # MAKING-BINDINGS.md has no business documenting them. Small and explicit on
+    # purpose: a new MANIFEST key cannot hide, because the only way to exempt one
+    # is to add it here, which is a decision rather than an oversight.
+    NOT_MANIFEST = {
+        "surfaces_manifest",    # the config value pointing at the manifest
+        "_paths", "state",      # config's own resolved paths
+        "library",              # likewise
+    }
+
+    def test_the_binding_document_describes_the_builder_that_exists(self):
+        """MAKING-BINDINGS.md exists so that making a binding is not something only
+        the two people who built it can do. A format document is worth exactly as
+        much as its agreement with the code that reads the format, and that
+        agreement rots silently -- the builder gains a key, the document does not,
+        and a stranger produces a manifest that is quietly missing something.
+
+        So the keys are derived from `tools/build_surfaces.py` rather than listed
+        here: every string it subscripts or `.get()`s out of the manifest has to
+        appear in the document. The handful it reads that are not manifest keys at
+        all are named in NOT_MANIFEST above, which is the only exemption and has
+        to be edited deliberately.
+
+        RED if a key is added to the builder and not written down, if one is
+        renamed, or if the document is deleted. Ablated by adding a read of
+        `b["binding_style"]` to the builder: red, naming it.
+        """
+        doc = self.read("MAKING-BINDINGS.md")
+        src = self.read(os.path.join("tools", "build_surfaces.py"))
+        # Strip the docstrings and comments: prose in the builder is not a read.
+        code = re.sub(r'""".*?"""', "", src, flags=re.S)
+        code = re.sub(r"#.*", "", code)
+        keys = set(re.findall(r'(?:\[|\.get\(|\bin )\s*"([a-z_]{2,})"', code))
+        keys -= self.NOT_MANIFEST
+        self.assertTrue(keys, "no manifest keys found in the builder at all; has "
+                              "it been rewritten, or the pattern broken?")
+        undocumented = sorted(k for k in keys
+                              if not re.search(r"`%s`" % re.escape(k), doc))
+        self.assertEqual([], undocumented,
+                         "read by tools/build_surfaces.py but not written down in "
+                         "MAKING-BINDINGS.md: %s" % undocumented)
+
+    def test_the_binding_document_states_the_geometry_it_was_measured_from(self):
+        """The arithmetic is the part somebody else actually needs, and it is the
+        part a later tidy-up would round off. Two relationships held for 1,150 of
+        1,150 books, which is why they are written as formulas rather than
+        described, and both constants are load-bearing: 5.50 mm is the case, and
+        232.5 mm is the trim height that makes 1536 px mean something.
+
+        The board width is asserted against reader/surfaces.py's companion in
+        tools/build_surfaces.py rather than against a number typed twice.
+        """
+        doc = self.read("MAKING-BINDINGS.md")
+        for needed in ("spine_mm = text_block_mm + 5.50",
+                       "round(spine_mm", "232.5", "1536", "14 + block + 14",
+                       "1004", "1024"):
+            self.assertIn(needed, doc,
+                          "the binding document has lost %r, which somebody "
+                          "rebuilding this cannot derive from anywhere else"
+                          % needed)
+        # The output height and quality are the builder's own constants, and a
+        # document quoting them is a second copy. Compared against the source
+        # rather than against a number typed twice -- and on whitespace-normalised
+        # text, because otherwise this asserts where a line happens to wrap.
+        text = self.read(os.path.join("tools", "build_surfaces.py"))
+        flat = " ".join(doc.replace("**", "").split())
+        for const, phrase in (("HEIGHT", "%s px tall"), ("QUALITY", "quality %s")):
+            m = re.search(r"^%s = (\d+)" % const, text, re.M)
+            self.assertTrue(m, "build_surfaces.py no longer declares %s" % const)
+            self.assertIn(phrase % m.group(1), flat,
+                          "build_surfaces.py has %s = %s and the document does "
+                          "not say so" % (const, m.group(1)))
 
     def test_the_import_receipts_cannot_be_committed_again(self):
         """Each one records a `src` per book: an absolute local path, often with

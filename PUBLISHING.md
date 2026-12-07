@@ -8,8 +8,8 @@ been re-measured on 2026-12-07; the corrections are marked where they fall.
 
 The code is closer to publishable than it looks — closer, as it turns out, than
 this document first said. On a clean clone with **no library at all**, the suite
-collects 388 tests and runs 365 of them: **nothing fails, nothing errors, 29
-skip.** With no Pillow either — the worst case a stranger can hand it — 352 run
+collects 390 tests and runs 367 of them: **nothing fails, nothing errors, 29
+skip.** With no Pillow either — the worst case a stranger can hand it — 354 run
 and it is still clean. The repo contains no books and no cover art, and no
 secret has ever been committed.
 
@@ -97,11 +97,11 @@ before installing anything sees skips, not seven errors.**
 
 **Correction 2: no test ever stopped being collected.** The suspicious
 "331 collected without a library against 367 with one" was arithmetic, not a
-hole. Both conditions collect every test — measured directly, 388 and 388. What
+hole. Both conditions collect every test — measured directly, 390 and 390. What
 differs is what unittest *counts*: `ReadersAndTheirPlaces` raises
 `unittest.SkipTest` in `setUpClass`, and a class-level skip is reported as **one
 line standing in for all 23 of its tests**, none of which increments `testsRun`.
-365 run + 23 behind that one line = 388. Every other library-gated test is
+367 run + 23 behind that one line = 390. Every other library-gated test is
 guarded per method and is counted as a skip in the ordinary way.
 
 So the worry was the right worry — a test that quietly stops being collected
@@ -131,6 +131,17 @@ the embedder (`tools/embed_surfaces.py`) and the verifier — which reads
 central-directory CRCs only, so it can check a book without opening it. What
 cannot be published is the art itself, and that is the right division: the tools
 build a binding from whatever cover a reader already has.
+
+**Written up, and that gap is now closed.** `MAKING-BINDINGS.md` is the whole
+pipeline: the house geometry with the two relationships that held for 1,150 of
+1,150 books, the complete manifest format the builder reads, what is shared
+between books and why that is where the saving is, and the commands in order.
+Every number in it was measured rather than remembered — which was worth doing,
+because one figure carried forward in my head predated the front becoming a
+built face and was out by a factor of two and a half. Two derived tests keep it
+honest: every manifest key the builder reads must appear in the document, and
+the builder's own output height and quality are compared against it rather than
+typed twice.
 
 ## Decisions that are yours
 
@@ -193,7 +204,7 @@ build a binding from whatever cover a reader already has.
 - **Two Pillow guards**, above.
 - **`NOTICE.md`**, the third-party inventory, measured against the tree rather
   than remembered.
-- **Thirteen tests that hold the front page honest**,
+- **Fifteen tests that hold the front page honest**,
   `WhatThePublicRepoPromises`. A document cannot be caught by a compiler, and
   three of these documents are now places where something else's truth is
   written down a second time: README.md's binding table is checked against
@@ -236,5 +247,5 @@ pictures against the paragraph so a 23rd cannot arrive undescribed.
   prompt rather than a constant. It is one line, and it is the first thing a
   stranger hits — but it is **not** free: `tests/test_invariants.py` takes
   `HAVE_LIB` from that same constant, so changing the default without a config
-  or an environment variable behind it would silently drop this box from 388
-  tests run to 365. Worth doing; worth doing deliberately.
+  or an environment variable behind it would silently drop this box from 390
+  tests run to 367. Worth doing; worth doing deliberately.

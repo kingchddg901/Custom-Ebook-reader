@@ -1,0 +1,262 @@
+# Making the bindings
+
+How a book gets its six faces, from nothing to a picture inside the epub.
+
+Every number in this document was measured against a real 1,150-book library and
+says so. Where a relationship holds for every book it is written as a formula;
+where it does not, it says that too, because a formula that is nearly true is
+worse than a sentence.
+
+## What you end up with
+
+Six pictures per book, stored **inside the epub** under `bookreader/`, STORED
+rather than deflated so a phone reads one by byte range with nothing to
+decompress:
+
+`front`, `spine`, `edge` (the fore-edge), `head`, `tail`, `back`.
+
+Five are keyed by book id. The back is keyed by a hash of its own picture,
+because a back is shared — across the library this was built for, **283 distinct
+backs serve 1,150 books**. Two further faces, the page `leaf` and the
+inside-board `pastedown`, are one shared pair for every book and live in the
+app rather than in a thousand copies of themselves.
+
+The authority on which faces exist is `reader/surfaces.py:KINDS`. Three other
+modules derive from it rather than repeating it, and a test fails if any of them
+disagrees — including this document's own table, in `README.md`.
+
+## The two halves
+
+**Making the art is not in this repository, and cannot be.** It needs an image
+generator, a house style and somebody's judgement. What is here is everything
+downstream of the art: a format to hand it over in, a builder that turns it into
+what the shelf draws, an embedder that puts it in the books, and a verifier.
+
+```
+your art  ──►  an assembly manifest  ──►  build_surfaces.py  ──►  embed_surfaces.py  ──►  verify_surfaces_embed.py
+(outside)      (JSON, outside)            (WebP, per book)        (into each epub)        (reads CRCs only)
+```
+
+The manifest is the contract. Produce one of those and everything after it is
+mechanical.
+
+## The house geometry
+
+All art is authored **1536 px tall**, which stands for a trim height of
+**232.5 mm**. That single correspondence is what lets a spine width in
+millimetres become a width in pixels.
+
+| face | size | notes |
+| --- | --- | --- |
+| `front` | 1024 × 1536 | the cover |
+| `back` | 1024 × 1536 | shared between books |
+| `spine` | `spine_px` × 1536 | the only face whose width varies by book |
+| `head` | 1004 × *block* | the top of the page block, seen from above |
+| `tail` | 1004 × *block* | the bottom |
+| `fore_edge` | (14 + *block* + 14) × 1536 | board, page block, board |
+
+*block* is the thickness of the paper, in pixels, and is the only quantity that
+varies: **46 to 531 px** across the library. Everything else is constant.
+
+**The board is 14 px and does not change.** Not 14 px per book — 14 px, full
+stop, for every book in the library. A board is a board; only the paper between
+them gets thicker. This matters when judging the art: a correct 14 px board
+reads as *"6% of the face where 17% is wanted"* the moment the face itself is
+too wide, so compare boards in **absolute pixels** and the page block against
+its own `fore_edge.w`, never as a fraction of anything.
+
+**The fore-edge is three layers**, and this is exact for all 1,150:
+
+```
+w = 14 + block + 14
+layer 0   board   14 × 1536   at (0, 0)
+layer 1   paper   block × 1496  at (14, 20)     ← inset 20 px top and bottom
+layer 2   board   14 × 1536   at (14 + block, 0)
+```
+
+The 20 px inset is what makes the paper sit *between* the boards rather than
+flush with them, and `recess_color` fills what shows behind it — one dark colour
+per book, taken from that book's own palette.
+
+### Where `spine_px` comes from
+
+Two relationships hold for **1,150 of 1,150 books**, so they can be stated as
+arithmetic:
+
+```
+spine_mm = text_block_mm + 5.50
+spine_px = round(spine_mm × 1536 / 232.5)
+```
+
+The 5.50 mm is the case — two boards and the joints — and it is identical for
+every book, which is why no spine width moved when the board was re-measured
+from 17 px to 14.
+
+The other quantities in `house_edition` are **supplied by the spec, not derived
+here**, and the document is deliberately not pretending otherwise: mm per leaf
+clusters at about 0.095 (so roughly 95 µm paper) but `text_block_mm` equals
+`round(leaves × 0.095, 2)` for only 524 of 1,150, and `pages` equals
+`leaves × 2` for only 572. Those are presentational roundings of quantities
+computed upstream from a word count — `basis` says which. **Treat them as given
+and only rely on the two formulas above.**
+
+## The manifest
+
+One JSON file. Every path inside it is relative to **the manifest's own
+directory**, except a front's source, which is absolute.
+
+### Top level
+
+| key | read by the builder | what it is |
+| --- | --- | --- |
+| `books` | **yes** | the list below |
+| `paper_texture` | **yes** | the page-edge paper, used as a fallback leaf |
+| `spec_sha256` | yes, recorded | which spec produced this, carried into the output |
+| `board_width_px_at_1536` | yes, recorded | the board constant, for the record |
+| `spec_source` | no | where the spec came from |
+| `paper_crop_units` | no | `pixels` |
+| `layer_origin` | no | `top left` |
+| `rotation` | no | `counterclockwise degrees` |
+| `asset_count`, `asset_bytes`, `assets_by_folder` | no | what the art adds up to |
+| `errors` | no | anything the spec builder could not resolve; should be empty |
+
+The four it does not read are for whoever is looking at the file. Write them
+anyway: `layer_origin` and `rotation` in particular are the two conventions that
+silently ruin a head or a tail if a generator assumes the other one.
+
+### Per book
+
+| key | read | what it is |
+| --- | --- | --- |
+| `id` | **yes** | must match the reader's own book id, or the face serves nothing |
+| `title` | **yes** | carried into the index |
+| `house_edition` | **yes** | `pages` and `spine_px` are read; see above |
+| `faces` | **yes** | the six below |
+| `author`, `series`, `reading_order`, `library_epub` | no | provenance, and worth keeping |
+
+### Per face
+
+A face is **one picture** or **a stack of layers**, never both. Both forms carry
+`w` and `h`, and the builder resizes to them if the source differs.
+
+- **One picture**: `image`, a path relative to the manifest. Used by `spine` and
+  `back`.
+- **One picture, with provenance**: `source`, an object of `{image, kind}` whose
+  `image` is **absolute**, not relative. Used by `front`, because where a cover
+  came from is worth recording beside it — in this library, 851 approved covers
+  and 299 reader overrides.
+- **Layers**: `layers`, a list, plus optional `recess_color` for whatever shows
+  through. Used by `fore_edge`, `head` and `tail`.
+
+### Per layer
+
+| key | required | what it is |
+| --- | --- | --- |
+| `image` | yes | path relative to the manifest |
+| `x`, `y` | yes | where to paste it, origin top left |
+| `w`, `h` | yes | the size it ends up; resized if the source differs |
+| `crop` | no | `{x, y, w, h}` in pixels, applied before rotation |
+| `rotate_deg` | no | counterclockwise, applied after the crop |
+
+Of 5,750 layers in the real manifest, 3,450 carry both `crop` and `rotate_deg` —
+exactly the heads, the tails and the fore-edge paper bands, all three of which
+are cut out of one shared texture.
+
+### Shared files beside the manifest
+
+`Page - leaf.png` and `Page - pastedown.png`, if present, become the two shared
+page faces. The leaf is **cut, never scaled**: a correctly proportioned 2:3
+sheet is left at whatever size it arrives, because scaling it up and then back
+down magnified the grain for nothing. If there is no leaf the builder falls back
+to widening the fore-edge paper, which is a stack of page *edges* — face-on its
+striations read as ruled lines, so it looks like a placeholder, because it is
+one.
+
+## What to share, and why it is most of the work
+
+Generating one of everything per book is the obvious approach and the wrong one.
+Unique art for every face would be **4,383 megapixels**. The real art is
+**2,241 files, 685 MB**:
+
+| art | count | shared how |
+| --- | --- | --- |
+| spines | 1,150 | one per book, but each is a **composite** of its series template with only the lettering band redrawn |
+| board strips | 807 | a couple per series |
+| backs | 283 | one per series |
+| paper texture | 1 | one sheet, cropped per book for the edges |
+
+A spine is 90–94% pixel-identical to its series template. So a series of twenty
+books is one back, two board strips, one spine template re-rendered at twenty
+widths, and twenty lettering bands — not twenty of everything. On a 75-book
+batch that was 4.4 megapixels of real generation against 207 if each book had
+its own: a saving of about **98%**.
+
+This is deliberate and it is not a defect to be fixed. A shared back is correct:
+an endpaper and a back board are the same material whatever book they are on.
+
+What is *not* shareable is palette assignment, because that is art direction
+rather than a rule. One colourway per sub-series, or per narrative thread, or
+one book alone in a palette of its own — all legitimate. The only mechanical
+check worth making is that a book's back, board and spine stock all come from
+the palette it claims.
+
+**Never source a front from inside an epub.** The embedded cover is capped at
+1,000 px, so it would arrive 536 px shorter than every other face. Take it from
+the cover the binding was designed around.
+
+## Running it
+
+`config.json` needs `surfaces_manifest` pointing at the manifest file. Then:
+
+```
+python tools/build_surfaces.py                 build what is missing
+python tools/build_surfaces.py --only 20       the first 20 books, for a look
+python tools/build_surfaces.py --rebuild       build everything again
+```
+
+Output goes to `%LOCALAPPDATA%\BookReader\surfaces\<kind>\`, as WebP at 768 px
+tall and quality 84 — half the authored height, which is still over 1.4× what
+the object view draws. On the real library that is **6,035 files and 223.5 MB**,
+from 685 MB of PNG. `--height` and `--quality` override both.
+
+It also writes `surfaces.json`, which is what the shelf reads. Its `rev` is
+`1.<unix time>`, so **every build invalidates the browser cache by
+construction** — a hand-bumped revision was tried first and forgotten within the
+hour, which is how a year-long `immutable` cache served week-old art.
+
+Then put them in the books:
+
+```
+python tools/embed_surfaces.py                 adds bookreader/ to each epub
+python tools/verify_surfaces_embed.py <backup> checks every book against a backup
+```
+
+The embedder adds files under `bookreader/` and makes exactly one metadata edit:
+a `<meta>` tag naming the build, so a re-run is incremental. The verifier reads
+**only the zip's central directory** — per-member CRCs — so it can check a book
+without opening it.
+
+Two things that will bite an OPF edit on a real shelf: some books write
+`<opf:metadata>` with a namespace prefix, so any text edit has to allow a prefix
+on the closing tag; and `verify_against_backup.py` is the **wrong** tool after
+an embed, because it expects only the cover to differ.
+
+## What is not here
+
+Said plainly, because the gap is the point of this document.
+
+**The spec builder and the batch checkers are outside this repository.** They
+build `library-spines.json` from the library and check a delivered batch against
+it — board declared *and* the board PNG measured, block against the text block,
+face against `14 + block + 14`, paper at `y = 20`, spine PNG at `spine_px × 1536`,
+back at 1024 × 1536, head and tail at `1004 × block`. Everything in that list is
+checkable from the numbers in this document, so they are reproducible from it,
+but they are not shipped.
+
+**The prompts are not here either**, and they are the part that cannot be
+written down as a rule — they are a house style, not a format.
+
+**A derived threshold beats a fixed one.** The one piece of hard-won advice
+about checking proofs: derive a gutter threshold from the sheet's own margin. A
+fixed one split a dark back panel in two and reported five panels in a
+four-panel proof.
