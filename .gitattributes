@@ -1,0 +1,41 @@
+# Line endings, pinned where a TEST asserts them.
+#
+# core.autocrlf is true on this machine, so git stores LF and checks out CRLF, and a
+# round trip here is currently lossless. That is a property of this box, not of the
+# repository: a checkout anywhere else would give data/genres.csv LF endings, and
+# GenreMapping asserts CRLF and a byte-order mark. The file would arrive subtly wrong
+# and the failure would look like a data problem rather than a checkout one.
+#
+# So the files whose line endings are part of their contract say so here, and do not
+# depend on a global setting to come back correctly.
+* text=auto
+
+# Read with utf-8-sig and written with CRLF; the suite checks both.
+data/genres.csv text eol=crlf
+data/subseries.csv text eol=crlf
+
+# Notes about one particular shelf, which stay in this repository and do not
+# leave it. They are the author's own working documents: which series have gaps,
+# what the published canon says is missing, and the prompts behind the cover art.
+# Nothing in them is secret, but they describe a private collection rather than
+# the software, and they are of no use to anyone reading the code.
+#
+# export-ignore is what keeps them out: `git archive` is how the publishable
+# copy is made, so a rule here means they are excluded by construction rather
+# than by somebody remembering to delete them afterwards. Adding another note
+# means adding it here -- which a test checks, because the first version of the
+# public repository went out with all seven of them in it.
+SERIES-GAPS.md export-ignore
+CANON-GAPS.md export-ignore
+VALDEMAR-MISSING.md export-ignore
+COVER-PROMPTS.md export-ignore
+COVER-PROMPTS-FULL.md export-ignore
+COVER-PROMPTS-EMELAN.md export-ignore
+COVER-PROMPTS-TORTALL.md export-ignore
+
+# Never touch these.
+*.woff2 binary
+*.epub binary
+*.png binary
+*.jpg binary
+*.jpeg binary

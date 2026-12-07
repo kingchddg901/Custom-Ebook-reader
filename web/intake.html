@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Add a book</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  .queue { display: grid; gap: 16px;
+           grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); }
+  .card { background: var(--bg-raised); border: 1px solid var(--line);
+          border-radius: 6px; padding: 12px; display: flex; flex-direction: column;
+          gap: 10px; position: relative; }
+  .card.drop { border-color: var(--accent); background:
+               color-mix(in oklab, var(--accent) 14%, var(--bg-raised)); }
+  .card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .card.snag { border-color: var(--warn); }
+  .card.done { border-color: var(--good); }
+  .top { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: start; }
+  .art { width: 76px; aspect-ratio: 2/3; object-fit: contain; border-radius: 3px;
+         background: var(--bg-sunken); display: block; }
+  .art.empty { display: grid; place-items: center; color: var(--ink-faint);
+               font-size: 10px; text-align: center; padding: 4px; }
+  .who .t { font-weight: 600; font-size: 13px; }
+  .who .f { color: var(--ink-faint); font-size: 11px; word-break: break-all; }
+  .facts { color: var(--ink-dim); font-size: 11.5px; line-height: 1.45; }
+  .fields { display: grid; grid-template-columns: 1fr 76px; gap: 7px; }
+  .fields label { display: flex; flex-direction: column; gap: 3px;
+                  font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase;
+                  color: var(--ink-faint); font-weight: 600; }
+  .fields .wide { grid-column: 1 / -1; }
+  .fields input, .fields select { font: inherit; font-size: 12.5px; padding: 5px 6px;
+          background: var(--bg-sunken); color: var(--ink); border: 1px solid var(--line);
+          border-radius: var(--radius); min-width: 0; text-transform: none;
+          letter-spacing: normal; }
+  .fields input:focus, .fields select:focus { outline: 1px solid var(--accent); }
+  .dest { font-size: 11.5px; color: var(--ink-dim); border-left: 2px solid var(--line);
+          padding-left: 8px; line-height: 1.4; word-break: break-all; }
+  .snags { font-size: 11.5px; color: var(--warn); line-height: 1.45; margin: 0;
+           padding-left: 16px; }
+  .notes { font-size: 11.5px; color: var(--ink-faint); line-height: 1.45; margin: 0;
+           padding-left: 16px; }
+  .dz { border: 1px dashed var(--line); border-radius: var(--radius);
+        padding: 10px; text-align: center; font-size: 11.5px; color: var(--ink-faint); }
+  .dz b { color: var(--ink-dim); font-weight: 600; }
+  .dz.big { padding: 26px 16px; font-size: 13px; }
+  .dz.over { border-color: var(--accent); border-style: solid;
+             background: color-mix(in oklab, var(--accent) 12%, transparent); }
+  .acts { display: flex; gap: 7px; margin-top: auto; flex-wrap: wrap; }
+  .acts button { flex: 1 1 100px; }
+  button.yes { background: var(--good); color: var(--bg-sunken); border: 0;
+               border-radius: var(--radius); padding: 7px; font: inherit;
+               font-weight: 600; cursor: pointer; }
+  button.no  { background: none; color: var(--ink-dim); border: 1px solid var(--line);
+               border-radius: var(--radius); padding: 7px; font: inherit; cursor: pointer; }
+  button.no:hover { border-color: var(--accent); }
+  .say { font-size: 11.5px; min-height: 1.3em; line-height: 1.4; }
+  .say.good { color: var(--good); } .say.bad { color: var(--bad); }
+  .say.warn { color: var(--warn); }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+             padding: 10px 16px; border-bottom: 1px solid var(--line); position: sticky;
+             top: 0; background: color-mix(in oklab, var(--bg) 92%, transparent);
+             backdrop-filter: blur(10px); z-index: 10; }
+  .note { color: var(--ink-faint); font-size: 12px; }
+  main { padding: 0 16px 40px; }
+  .step { margin: 18px 0 10px; font-size: 11px; letter-spacing: 0.06em;
+          text-transform: uppercase; color: var(--ink-faint); font-weight: 600;
+          display: flex; align-items: center; gap: 8px; }
+  .step::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .cmd { font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+         background: var(--bg-sunken); border: 1px solid var(--line);
+         border-radius: var(--radius); padding: 10px; word-break: break-all;
+         line-height: 1.5; user-select: all; }
+  /* Capped and scrolling. Downloads has 43 subfolders here, and listing them all
+     pushed the queue -- the thing you came to act on -- clean off the screen. */
+  .pick { display: flex; flex-direction: column; gap: 4px; font-size: 12px;
+          max-height: 300px; overflow-y: auto; padding: 6px 2px;
+          border: 1px solid var(--line); border-radius: var(--radius); }
+  #pickwrap summary::marker { color: var(--ink-faint); }
+  #pickwrap > summary.step::after { content: none; }
+  .pick .row { display: flex; gap: 8px; align-items: center;
+               padding: 4px 6px; border-radius: var(--radius); }
+  .pick .row:hover { background: var(--bg-raised); }
+  .pick .row .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                  white-space: nowrap; }
+  .pick .row .sz { color: var(--ink-faint); font-size: 11px; }
+  .pick a.dir { color: var(--accent); text-decoration: none; cursor: pointer; }
+  .empty-note { color: var(--ink-faint); font-size: 12.5px; line-height: 1.6;
+                max-width: 62ch; }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <span class="brand">Add a book</span>
+  <span class="spacer"></span>
+  <span class="note" id="tally"></span>
+  <button class="chip" id="refresh" type="button">Re-read</button>
+  <a class="chip" href="/covers" style="text-decoration:none">Covers</a>
+  <a class="chip" href="/" style="text-decoration:none">Back to the shelf</a>
+</div>
+
+<main>
+  <p class="note" style="max-width:74ch;line-height:1.6">
+    Nothing here is written into your library. A book you add is held beside the
+    database until you run one command, which is the only thing that moves files onto
+    the shelf. Cover art you drop on is held the same way and installed afterwards,
+    because a book has no id to attach art to until it is in.
+  </p>
+
+  <div class="step">Bring a book in</div>
+  <div class="dz big" id="drop" tabindex="0">
+    <b>Drop an epub here</b>, or <button class="chip" id="choose" type="button">choose a file</button>
+    <div class="say" id="dropsay"></div>
+  </div>
+
+  <details id="pickwrap">
+    <summary class="step" style="cursor:pointer">…or pick one already on this machine</summary>
+    <div class="pick" id="pick"></div>
+  </details>
+
+  <div class="step">The queue</div>
+  <div class="queue" id="queue"></div>
+  <p class="empty-note" id="emptynote" hidden>
+    Nothing waiting. Drop an epub above, or pick one from a folder.
+  </p>
+
+  <div class="step">Then run this</div>
+  <div id="manifest"></div>
+</main>
+
+<script type="module">
+// Its own module, borrowing nothing from app.js, the way covers.html is: this page
+// loads no shared scope and the shelf's code knows nothing about staging.
+const $ = (s, r = document) => r.querySelector(s);
+const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c;
+                          if (x !== undefined) n.textContent = x; return n; };
+const collate = new Intl.Collator("en-GB", { numeric: true, sensitivity: "base" });
+
+let state = { queue: [], shelves: {}, roots: [], max_bytes: 0, text_floor: 0 };
+let browsing = "";
+// Which cards you have agreed to shuffle a shelf for. Kept here rather than on the
+// server: it is a decision about this manifest, not a property of the staged book,
+// and it should not survive you changing your mind about the slot.
+const renumberWanted = new Set();
+
+const mb = (n) => (n / 1048576).toFixed(n < 1048576 ? 2 : 1) + " MB";
+
+function say(node, text, kind) {
+  node.className = "say" + (kind ? " " + kind : "");
+  node.textContent = text || "";
+}
+
+async function jget(url) {
+  const r = await fetch(url, { headers: { "Accept": "application/json" } });
+  return r.json().catch(() => ({ ok: false, reason: "no reply" }));
+}
+
+async function jpost(url, body, headers) {
+  const r = await fetch(url, { method: "POST", body: body ?? "",
+                               headers: headers || {} });
+  const j = await r.json().catch(() => ({ ok: false, reason: "no reply" }));
+  if (j.ok === undefined) j.ok = r.ok;
+  return j;
+}
+
+// ---- bringing a book in ----------------------------------------------------
+
+async function send(file, out) {
+  if (state.max_bytes && file.size > state.max_bytes) {
+    say(out, `that is ${mb(file.size)}; the limit is ${mb(state.max_bytes)}`, "bad");
+    return;
+  }
+  say(out, `staging ${file.name}…`);
+  // The filename travels in a header because the body is the raw book. It is wanted:
+  // the import command records the catalogue's source_file from it, so keeping the
+  // name the book arrived under is what stops its provenance reading as a staging id.
+  const j = await jpost("/api/intake/upload", file,
+                        { "X-Intake-Filename": encodeURIComponent(file.name) });
+  if (!j.ok) { say(out, j.reason || "did not stage", "bad"); return; }
+  say(out, `staged — ${j.item.title || file.name}`, "good");
+  await load();
+}
+
+function dropzone(node, out, onFiles) {
+  node.addEventListener("dragover", (e) => {
+    e.preventDefault(); node.classList.add("over");
+  });
+  node.addEventListener("dragleave", () => node.classList.remove("over"));
+  node.addEventListener("drop", (e) => {
+    e.preventDefault(); node.classList.remove("over");
+    onFiles([...(e.dataTransfer.files || [])], out);
+  });
+}
+
+function wireBringIn() {
+  const out = $("#dropsay");
+  const take = (files, where) => {
+    const good = files.filter((f) => /\.epub$/i.test(f.name));
+    if (!good.length) { say(where, "that was not an epub", "bad"); return; }
+    good.reduce((p, f) => p.then(() => send(f, where)), Promise.resolve());
+  };
+  dropzone($("#drop"), out, take);
+  $("#choose").addEventListener("click", () => {
+    const inp = el("input"); inp.type = "file"; inp.accept = ".epub";
+    inp.multiple = true; inp.hidden = true;
+    inp.onchange = () => take([...inp.files], out);
+    document.body.append(inp); inp.click(); inp.remove();
+  });
+}
+
+// ---- picking one already here ----------------------------------------------
+
+async function drawPick() {
+  const box = $("#pick"); box.textContent = "";
+  if (!state.roots.length) {
+    box.append(el("div", "note", "No folders are configured to pick from. "
+      + "Set intake_roots in config.json."));
+    return;
+  }
+  const d = await jget("/api/intake/browse?dir=" + encodeURIComponent(browsing));
+  if (d.ok === false) {
+    box.append(el("div", "say bad", d.reason || "could not read that folder"));
+    browsing = ""; return;
+  }
+  const crumbs = el("div", "note");
+  for (const r of d.roots) {
+    const a = el("a", "dir", r);
+    a.onclick = () => { browsing = r; drawPick(); };
+    crumbs.append(a, document.createTextNode("  "));
+  }
+  if (d.dir) {
+    crumbs.append(el("span", null, " — " + d.dir));
+  }
+  box.append(crumbs);
+  for (const sub of (d.dirs || [])) {
+    if (sub === d.dir) continue;
+    const row = el("div", "row");
+    const a = el("a", "dir", (sub.split(/[\\/]/).pop() || sub) + "\\");
+    a.onclick = () => { browsing = sub; drawPick(); };
+    row.append(a);
+    box.append(row);
+  }
+  for (const f of (d.files || [])) {
+    const row = el("div", "row");
+    row.append(el("span", "n", f.name), el("span", "sz", mb(f.bytes)));
+    const b = el("button", "chip", "Add");
+    const out = el("span", "say");
+    b.onclick = async () => {
+      b.disabled = true; say(out, "staging…");
+      const j = await jpost("/api/intake/adopt", JSON.stringify({ path: f.path }),
+                            { "Content-Type": "application/json" });
+      b.disabled = false;
+      if (!j.ok) { say(out, j.reason || "did not stage", "bad"); return; }
+      say(out, "staged", "good");
+      await load();
+    };
+    row.append(b, out);
+    box.append(row);
+  }
+  if (!(d.files || []).length && d.dir) {
+    box.append(el("div", "note", "No epubs in that folder."));
+  }
+}
+
+// ---- the queue -------------------------------------------------------------
+
+function fieldRow(item, key, label, opts) {
+  const lab = el("label", opts && opts.wide ? "wide" : null);
+  lab.append(el("span", null, label));
+  let input;
+  if (key === "series") {
+    input = el("input");
+    input.setAttribute("list", "shelves");
+    input.placeholder = "an existing shelf, or a new one";
+  } else {
+    input = el("input");
+  }
+  input.value = item.fields[key] || "";
+  if (opts && opts.placeholder) input.placeholder = opts.placeholder;
+  input.dataset.key = key;
+  lab.append(input);
+  return lab;
+}
+
+function card(item) {
+  const node = el("div", "card");
+  node.tabIndex = 0;
+  if (item.problems.length) node.classList.add("snag");
+
+  const top = el("div", "top");
+  const art = item.has_cover
+    ? (() => { const i = el("img", "art");
+               i.src = `/api/intake/${item.token}/cover?t=${Date.now()}`;
+               i.alt = ""; return i; })()
+    : el("div", "art empty", "no art yet");
+  const who = el("div", "who");
+  who.append(el("div", "t", item.facts.title || item.filename));
+  who.append(el("div", "f", item.filename));
+  const f = item.facts || {};
+  who.append(el("div", "facts",
+    `${f.author || "no author named"} · ${f.spine || 0} documents · `
+    + `${(f.chars || 0).toLocaleString("en-GB")} characters`
+    + (f.cover_w ? ` · cover ${f.cover_w}×${f.cover_h}` : " · no cover in the book")));
+  top.append(art, who);
+  node.append(top);
+
+  if ((f.notes || []).length) {
+    const ul = el("ul", "notes");
+    for (const n of f.notes) ul.append(el("li", null, n));
+    node.append(ul);
+  }
+
+  const fields = el("div", "fields");
+  fields.append(fieldRow(item, "series", "Shelf", { wide: false }));
+  fields.append(fieldRow(item, "order", "Slot",
+                         { placeholder: item.suggested_order || "" }));
+  fields.append(fieldRow(item, "title", "Title", { wide: true }));
+  fields.append(fieldRow(item, "author", "Author", { wide: true }));
+  fields.append(fieldRow(item, "origin", "Origin", { wide: true }));
+  node.append(fields);
+
+  const dest = el("div", "dest");
+  if (item.destination) {
+    dest.textContent = item.destination;
+    if (item.occupied) {
+      dest.append(el("div", "say bad",
+        "there is already a book at that path — the command refuses a collision "
+        + "rather than overwriting, so pick another slot"));
+    }
+    if (item.new_shelf) {
+      dest.append(el("div", "say warn",
+        "that is a new shelf. It will need a row in data/genres.csv, or every book "
+        + "on it reads as Unclassified."));
+    }
+    if (item.slot_taken_by) {
+      const warn = el("div", "say warn");
+      warn.append(el("div", null,
+        `slot ${item.fields.order} already holds “${item.slot_taken_by}”. Both can `
+        + `sit there — the filenames differ — but the shelf reads as a muddle.`));
+      const lab = el("label", null);
+      lab.style.cssText = "display:flex;gap:6px;align-items:flex-start;margin-top:4px";
+      const cb = el("input"); cb.type = "checkbox"; cb.dataset.renumber = item.token;
+      cb.checked = renumberWanted.has(item.token);
+      cb.onchange = () => { cb.checked ? renumberWanted.add(item.token)
+                                       : renumberWanted.delete(item.token);
+                            drawManifest(); };
+      lab.append(cb, el("span", null,
+        `push ${item.renumber.length} book${item.renumber.length > 1 ? "s" : ""} down `
+        + `to make room (` + item.renumber.map((r) =>
+            `${String(r.from).padStart(2, "0")}→${String(r.to).padStart(2, "0")}`)
+          .join(", ") + `)`));
+      warn.append(lab);
+      dest.append(warn);
+    }
+  } else {
+    dest.textContent = "where it will go appears once the shelf and title are set";
+  }
+  node.append(dest);
+
+  // The shelf shows a book's OWN dc:title and dc:creator in preference to the
+  // catalogue, so a field that disagrees with the file is a row that disagrees with
+  // the screen. Nothing on the command line ever tells you this.
+  const same = (a, b) => (a || "").trim().toLowerCase() === (b || "").trim().toLowerCase();
+  for (const [key, label] of [["title", "title"], ["author", "author"]]) {
+    if (item.fields[key] && f[key] && !same(item.fields[key], f[key])) {
+      node.append(el("div", "say warn",
+        `the shelf will show “${f[key]}” — the ${label} inside the file — not `
+        + `“${item.fields[key]}”, which is what the catalogue will record. `
+        + `Both are kept; they just will not match.`));
+    }
+  }
+
+  if (item.problems.length) {
+    const ul = el("ul", "snags");
+    for (const p of item.problems) ul.append(el("li", null, p));
+    node.append(ul);
+  }
+
+  const cdz = el("div", "dz");
+  cdz.append(el("b", null, item.has_cover ? "Replace the cover" : "Drop cover art here"));
+  cdz.append(document.createTextNode(" — or click this card and press Ctrl+V"));
+  node.append(cdz);
+
+  const out = el("div", "say");
+  node.append(out);
+
+  const acts = el("div", "acts");
+  const save = el("button", "yes", "Save");
+  save.onclick = async () => {
+    const body = {};
+    for (const i of node.querySelectorAll("input[data-key]")) body[i.dataset.key] = i.value;
+    say(out, "saving…");
+    const j = await jpost(`/api/intake/${item.token}/fields`, JSON.stringify(body),
+                          { "Content-Type": "application/json" });
+    if (!j.ok) { say(out, j.reason || "did not save", "bad"); return; }
+    say(out, "saved", "good");
+    await load();
+  };
+  const fin = el("button", "no", "I have run it — finish");
+  fin.onclick = async () => {
+    say(out, "looking for it on the shelf…");
+    const j = await jpost(`/api/intake/${item.token}/finish`);
+    if (!j.ok) { say(out, j.reason || "not found", "warn"); return; }
+    node.classList.add("done");
+    let msg = `found it — ${j.title}`;
+    if (j.cover === "override") msg += ", and your art is installed";
+    if (j.cover_note) msg += ` (${j.cover_note})`;
+    for (const o of (j.outstanding || [])) msg += `\nstill to do: ${o}`;
+    say(out, msg, "good");
+    const drop = el("button", "no", "Remove from the queue");
+    drop.onclick = async () => { await jpost(`/api/intake/${item.token}/discard`);
+                                 await load(); };
+    acts.append(drop);
+  };
+  const del = el("button", "no", "Discard");
+  del.onclick = async () => {
+    if (!confirm(`Discard ${item.filename}? The staged copy is deleted.`)) return;
+    await jpost(`/api/intake/${item.token}/discard`);
+    await load();
+  };
+  acts.append(save, fin, del);
+  node.append(acts);
+
+  // Cover art: dropped on, or pasted into the focused card. tabIndex above is what
+  // makes the paste possible at all -- a paste event only fires at a focused element.
+  const takeCover = async (blob) => {
+    say(out, "holding that art…");
+    const j = await jpost(`/api/intake/${item.token}/cover`, blob);
+    if (!j.ok) { say(out, j.reason || "did not hold it", "bad"); return; }
+    say(out, j.note || `held — ${j.w}×${j.h}`, j.note ? "warn" : "good");
+    await load();
+  };
+  dropzone(node, out, (files) => {
+    const img = files.find((x) => x.type.startsWith("image/"));
+    if (img) takeCover(img);
+    else say(out, "that was not an image file", "bad");
+  });
+  node.addEventListener("paste", (e) => {
+    const it = [...(e.clipboardData?.items || [])].find((x) => x.type.startsWith("image/"));
+    if (!it) { say(out, "no image on the clipboard", "bad"); return; }
+    e.preventDefault();
+    takeCover(it.getAsFile());
+  });
+  return node;
+}
+
+function drawManifest() {
+  const box = $("#manifest"); box.textContent = "";
+  const ready = state.queue.filter((i) => !i.problems.length);
+  if (!ready.length) {
+    box.append(el("p", "note",
+      "Once a book in the queue has a shelf and a title, the command to run appears "
+      + "here."));
+    return;
+  }
+  const moves = ready.filter((i) => renumberWanted.has(i.token))
+                     .flatMap((i) => i.renumber || []);
+  const b = el("button", "chip",
+               `Write the manifest for ${ready.length} book${ready.length > 1 ? "s" : ""}`
+               + (moves.length ? ` and ${moves.length} renumbering${moves.length > 1 ? "s" : ""}` : ""));
+  const out = el("div", "say");
+  b.onclick = async () => {
+    say(out, "writing…");
+    const j = await jpost("/api/intake/manifest",
+                          JSON.stringify({ renumber: moves }),
+                          { "Content-Type": "application/json" });
+    if (!j.ok) { say(out, j.reason || "did not write", "bad"); return; }
+    say(out, `${j.books} book${j.books > 1 ? "s" : ""} in the manifest`
+             + (j.renumber ? `, ${j.renumber} renumbering${j.renumber > 1 ? "s" : ""}` : "")
+             + `. Run this, then press “I have run it — finish” on each card.`, "good");
+    const cmd = el("div", "cmd", j.command);
+    box.append(cmd);
+  };
+  box.append(b, out);
+}
+
+function draw() {
+  const q = $("#queue"); q.textContent = "";
+  const dl = $("#shelves") || el("datalist");
+  dl.id = "shelves"; dl.textContent = "";
+  for (const s of Object.keys(state.shelves).sort(collate.compare)) {
+    const o = el("option"); o.value = s; dl.append(o);
+  }
+  if (!dl.isConnected) document.body.append(dl);
+  for (const item of state.queue) q.append(card(item));
+  $("#emptynote").hidden = state.queue.length > 0;
+  const ready = state.queue.filter((i) => !i.problems.length).length;
+  $("#tally").textContent = state.queue.length
+    ? `${state.queue.length} waiting, ${ready} ready`
+    : "nothing waiting";
+  drawManifest();
+}
+
+async function load() {
+  const d = await jget("/api/intake");
+  if (d && d.queue) state = d;
+  draw();
+  await drawPick();
+}
+
+$("#refresh").addEventListener("click", load);
+wireBringIn();
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Book reader</title>
+<link rel="stylesheet" href="/static/app.css">
+<!-- Last, so it wins. Empty on the desktop; the phone app serves its own file for
+     this path. The two clients are fed the same data and need not lay it out the
+     same way -- see android/README.md. -->
+<link rel="stylesheet" href="/static/device.css">
+<link rel="preload" href="/fonts/OpenDyslexic-Regular.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+
+<header>
+  <div class="bar">
+    <span class="brand"><span id="brand">Book reader</span><span class="count" id="count"></span></span>
+    <span class="spacer"></span>
+    <input type="search" id="q" autocomplete="off" spellcheck="false">
+    <!-- Shown only when the bar is too narrow to hold the controls in a row. On a
+         wide window `.controls` is display:contents, so these are flex children of
+         the bar exactly as they were and nothing about the desktop changes. -->
+    <button class="chip" id="filters" type="button" aria-expanded="false"
+            aria-controls="controls">Filters</button>
+    <div class="controls" id="controls">
+      <button class="chip" id="tie" type="button" aria-pressed="false">Hide tie-ins</button>
+      <button class="chip" id="badge-off" type="button" aria-pressed="false">Hide numbers</button>
+      <label class="sel">Group <select id="group"></select></label>
+      <label class="sel">Sort <select id="sort"></select></label>
+      <label class="sel">Genre <select id="genre-sel"></select></label>
+      <label class="sel">Theme <select id="theme"></select></label>
+      <label class="sel">Font <select id="uifont"></select></label>
+    </div>
+  </div>
+  <div class="status">
+    <span class="dot" id="dot"></span>
+    <span id="status-text"></span>
+    <button type="button" id="report-open">Startup check</button>
+    <!-- Who the saved places belong to. In the status row rather than the control bar
+         because it is not a filter: it changes whose shelf this is, not which of it
+         you can see. -->
+    <button type="button" id="who-open" hidden></button>
+    <a id="covers-link" href="/covers" style="color:var(--ink-dim);font-size:12px"></a>
+    <a href="/shelf" style="color:var(--ink-dim);font-size:12px">The shelf</a>
+    <span class="spacer"></span>
+    <span id="shown"></span>
+  </div>
+</header>
+
+<main></main>
+
+<dialog class="sheet" id="sheet" aria-label="Book details">
+  <div class="sheet-in" id="sheet-in"></div>
+  <div class="sheet-foot">
+    <button class="primary" type="button" disabled>Read</button>
+    <span class="note" id="read-note"></span>
+    <span class="spacer"></span>
+    <button class="ghost" type="button" id="sheet-close">Close</button>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="who" aria-label="Who is reading">
+  <div class="sheet-in">
+    <h3 id="who-title"></h3>
+    <p class="note" id="who-why"></p>
+    <ul class="whos" id="who-list"></ul>
+  </div>
+  <div class="sheet-foot">
+    <button class="primary" type="button" id="who-add"></button>
+    <span class="spacer"></span>
+    <button class="ghost" type="button" id="who-close">Close</button>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="report" aria-label="Startup check">
+  <pre class="report" id="report-body"></pre>
+  <div class="sheet-foot">
+    <span class="spacer"></span>
+    <button class="ghost" type="button" id="report-close">Close</button>
+  </div>
+</dialog>
+
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>

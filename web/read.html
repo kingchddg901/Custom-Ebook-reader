@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Reading</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/read.css">
+<!-- Last, so it wins: empty on the desktop, the phone's own file in the app. -->
+<link rel="stylesheet" href="/static/device.css">
+</head>
+<body class="reading">
+
+<header id="bar">
+  <a class="chip" href="/" id="back">Shelf</a>
+  <span class="bk">
+    <span class="bk-t" id="bk-title"></span>
+    <span class="bk-a" id="bk-author"></span>
+  </span>
+  <span class="spacer"></span>
+  <label class="sel" id="chap-wrap">Chapter <select id="chap"></select></label>
+  <button class="chip" id="auto" type="button" aria-pressed="false"
+          title="Read on by itself">Auto</button>
+  <button class="chip" id="mark" type="button" title="Bookmark this page">Bookmark</button>
+  <button class="chip" id="open-marks" type="button">Marks</button>
+  <button class="chip" id="open-type" type="button">Type</button>
+</header>
+
+<div id="notice" hidden>
+  <span id="notice-text"></span>
+  <button class="chip" id="notice-go" type="button"></button>
+  <button class="chip" id="notice-no" type="button">Dismiss</button>
+</div>
+
+<div id="stage">
+  <iframe id="page" sandbox="allow-same-origin" title="Book text"></iframe>
+  <button class="edge left"  id="prev" type="button" aria-label="Previous page"></button>
+  <button class="edge right" id="next" type="button" aria-label="Next page"></button>
+</div>
+
+<footer id="foot">
+  <span id="where"></span>
+  <span class="spacer"></span>
+  <span id="pages"></span>
+</footer>
+
+<dialog class="sheet" id="marks">
+  <div class="typebody">
+    <h3>Bookmarks</h3>
+    <div id="marks-list"></div>
+  </div>
+  <div class="sheet-foot">
+    <span class="note" id="marks-note"></span>
+    <span class="spacer"></span>
+    <button class="ghost" type="button" id="marks-close">Close</button>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="type">
+  <div class="typebody">
+    <h3>Type</h3>
+    <div class="grid2" id="type-grid"></div>
+    <p class="fontcheck" id="type-why"></p>
+    <p class="fontcheck" id="fontcheck"></p>
+  </div>
+  <div class="sheet-foot">
+    <span class="spacer"></span>
+    <button class="ghost" type="button" id="type-close">Close</button>
+  </div>
+</dialog>
+
+<script type="module" src="/static/read.js"></script>
+</body>
+</html>

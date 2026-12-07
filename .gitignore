@@ -1,0 +1,64 @@
+# The reader, and nothing else.
+#
+# THE BOOKS ARE NOT IN THIS TREE AND MUST NEVER BE. The library lives at
+# %USERPROFILE%\Downloads\Library, outside this folder, so nothing below is what
+# keeps it out -- its location is. The epub rule is here anyway, because the one way
+# a book could get in is a stray copy left in the tree: a staging file, a fixture, a
+# volume carved into a working folder and forgotten. Those are exactly the mistakes
+# that are easy to make and hard to notice once committed.
+*.epub
+*.azw3
+*.mobi
+*.pdf
+
+# Import receipts name where a book came from. reader/intake.py writes one per
+# batch, recording a `src` for every volume: the absolute path it was staged from,
+# which is a local path under a real user's name and often carries the download
+# site in the filename itself. That is a searchable record of the provenance of a
+# private library, and it is of no use to anyone but the person who ran the import.
+# The files stay on disk -- they are the only record of what was imported when --
+# but they are not software and they do not belong in a repository anyone else can
+# read. Nothing reads them by name: they are arguments to tools/import_books.py.
+data/import-*.json
+
+# Reading state is the only irreplaceable data here and it lives outside the tree
+# too, under %LOCALAPPDATA%\BookReader: the database, the cover overrides, the
+# thumbnails, the generated config with its signing secret. None of it belongs in
+# version control, and the rules below are a second line only.
+*.db
+*.sqlite
+*.sqlite3
+config.json
+access.log
+
+# Cover art and contact sheets are large and are made elsewhere.
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
+!fonts/*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+*.egg-info/
+.venv/
+venv/
+
+# Editor and OS
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Claude Code: the shared config is worth keeping, a local override is not.
+.claude/settings.local.json
+
+# Anything a tool writes beside the thing it is rewriting.
+*.part
+*.tmp
+*.rebuilt
+*.bak

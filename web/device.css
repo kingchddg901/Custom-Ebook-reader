@@ -1,0 +1,19 @@
+/* Whatever this device wants that the others do not.
+ *
+ * Empty here on purpose. The desktop is the default and app.css already describes
+ * it; this file exists so the phone app has somewhere of its own to put layout
+ * without that layout living inside the desktop's stylesheet.
+ *
+ * The clients share a DATA SOURCE -- catalogue.json and the books -- not a
+ * presentation. How each one draws that data is its own business, and the phone
+ * build serves its own file for this path out of the APK.
+ *
+ * WHAT BELONGS HERE RATHER THAN IN A MEDIA QUERY. Width is not the same question
+ * as device. A narrow desktop window wants the same collapsed header a phone does,
+ * and that belongs in app.css's `@media (max-width: 560px)` where both get it.
+ * What belongs here is what is true of the DEVICE and not of the width: finger-
+ * sized targets, safe-area insets, no hover affordances, no scrollbars to leave
+ * room for.
+ *
+ * It is linked last by every page, so it wins without !important.
+ */

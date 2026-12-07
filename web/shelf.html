@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The shelf</title>
+<style>
+/* Deliberately self-contained, the way covers.html and intake.html are. This page
+   draws nothing the rest of the reader draws: no tiles, no grid, no cards. */
+:root {
+  --ink: #e4dbcc;
+  --dim: #9a8f7d;
+  --bg: #15120e;
+  --board: #3a2a1a;
+  --board-lip: #241a10;
+  --shelf-h: 300px;        /* a spine's drawn height; 1536 px of art at 0.195 */
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+header {
+  position: sticky; top: 0; z-index: 5; display: flex; gap: 14px; align-items: center;
+  padding: 10px 18px; background: #15120ef2; border-bottom: 1px solid #2b241b;
+  backdrop-filter: blur(6px);
+}
+header h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: .01em; }
+header .count { color: var(--dim); font-size: 13px; }
+header .sp { margin-left: auto; }
+a.back { color: var(--dim); text-decoration: none; border-bottom: 1px solid #3a3129; }
+a.back:hover { color: var(--ink); }
+input[type=search] {
+  background: #211a12; border: 1px solid #3a3129; border-radius: 5px;
+  color: var(--ink); padding: 5px 10px; font: inherit; width: 220px;
+}
+
+/* A 220px search box, a title, a count and a link do not fit across 375px, and
+   flex does not refuse -- it shrinks the text instead, so "The shelf" broke over
+   two lines and "6 books · 1 shelves" broke over two more. Give the search its own
+   row and the first row has room to be a header again. */
+@media (max-width: 560px) {
+  header { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+  header h1 { font-size: 15px; white-space: nowrap; }
+  /* Shrinkable, so "covers" stays on the first row. With nowrap it could not
+     give way, and "1150 books - 180 shelves" filled the row on its own and
+     pushed the link down a line of its own. */
+  header .count { font-size: 12px; min-width: 0; overflow: hidden;
+                  text-overflow: ellipsis; white-space: nowrap; }
+  input[type=search] { order: 9; flex: 1 1 100%; width: auto; }
+}
+main { padding: 8px 0 80px; }
+
+.case { margin: 0 0 6px; }
+.case > h2 {
+  font-size: 13px; font-weight: 600; color: var(--dim); margin: 18px 18px 6px;
+  letter-spacing: .04em; text-transform: uppercase;
+}
+.board {
+  display: flex; align-items: flex-end; gap: 2px;
+  padding: 0 18px; overflow-x: auto; overflow-y: hidden;
+  min-height: calc(var(--shelf-h) + 16px);
+  scrollbar-width: thin;
+}
+/* The shelf itself: a lip under the books, so they stand on something. */
+.board::after { content: ""; }
+.case .plank {
+  height: 10px; margin: 0 10px 0;
+  background: linear-gradient(#5a4026, var(--board) 40%, var(--board-lip));
+  border-radius: 2px; box-shadow: 0 6px 14px #0008;
+}
+.spine {
+  flex: 0 0 auto; height: var(--shelf-h); border: 0; padding: 0; margin: 0;
+  background: #241c13 center/100% 100% no-repeat; cursor: pointer;
+  border-radius: 1px; position: relative;
+  transition: transform .14s ease, filter .14s ease;
+  transform-origin: 50% 100%;
+}
+.spine:hover, .spine:focus-visible {
+  transform: translateY(-14px); filter: brightness(1.12); outline: none; z-index: 2;
+}
+.spine.flat {            /* a book with no binding art yet */
+  background: repeating-linear-gradient(
+    180deg, #2e2419 0 6px, #352a1d 6px 12px);
+  box-shadow: inset 0 0 0 1px #0006;
+}
+.empty { color: var(--dim); padding: 40px 18px; max-width: 48em; }
+.empty code { background: #211a12; padding: 2px 6px; border-radius: 4px; }
+
+/* ---- the object ---- */
+#obj {
+  position: fixed; inset: 0; z-index: 10; display: none;
+  /* minmax(0, 1fr), and this is the THIRD time this exact fault has been found
+     in this project -- read.css says it about #stage and the Type panel's grid.
+     An implicit `auto` column takes its minimum from the widest item's
+     MIN-CONTENT, and the widest item here is the bar: a nowrap title plus two
+     buttons. That floor is wider than a phone, so the whole dialog was wider
+     than the screen. Two symptoms, one cause: the bar never had to shrink, so
+     the title would not ellipsise and the second button sat off the edge; and
+     #stage was that same too-wide column, so the spread was measured against a
+     width the screen does not have and the right-hand page hung off it. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto; perspective: 2800px;
+}
+#obj.on { display: grid; }
+/* Built but not yet shown. Laid out -- fitScale and the gutter both need real
+   rectangles -- and simply not painted, so a half-loaded book is never seen
+   and the pull never runs against pictures that have not arrived. */
+#obj.loading { visibility: hidden; }
+/* A real element, not the background of #obj, for two reasons: it can be faded in
+   over the pull instead of slamming the shelf out of sight, and an `opacity` on
+   #obj itself would flatten the 3D subtree inside it into one composited layer. */
+#scrim {
+  position: absolute; inset: 0; background: #0d0b08ee; backdrop-filter: blur(3px);
+  opacity: 0; transition: opacity .63s ease; z-index: 0; cursor: pointer;
+}
+/* Everything else in the dialog has to be lifted OVER the scrim explicitly.
+   A positioned element paints above a non-positioned one whatever the DOM order
+   says, so an absolutely positioned backdrop sitting first in the markup still
+   covers the static bar and foot behind it -- and swallows every click on them.
+   That is what took the close button out: the book was visible the whole time
+   because #book's faces are positioned too, so only the buttons went dead. */
+#obj .bar, #obj .foot, #stage { position: relative; z-index: 1; }
+#obj .bar { display: flex; gap: 14px; align-items: baseline; padding: 14px 18px; }
+#obj .bar b { font-size: 17px; }
+#obj .bar span { color: var(--dim); font-size: 13px; }
+#obj .bar button {
+  margin-left: auto; background: #241c13; color: var(--ink);
+  border: 1px solid #3a3129; border-radius: 5px; padding: 5px 12px;
+  font: inherit; cursor: pointer;
+}
+#stage { display: grid; place-items: center; cursor: grab; touch-action: none; }
+#stage.drag { cursor: grabbing; }
+#stage.open { cursor: default; }
+#book { position: relative; transform-style: preserve-3d; }
+#book > div {
+  position: absolute; top: 50%; left: 50%;
+  background-size: 100% 100%; background-repeat: no-repeat; background-color: #1a1510;
+  backface-visibility: hidden;
+}
+#book.anim, #book.anim .hinge { transition: transform 1.05s cubic-bezier(.42,.03,.18,1); }
+/* Coming off the shelf. Out fast and settling slow, the way a book actually leaves
+   a row: the resistance is at the start. */
+#book.pull { transition: transform .87s cubic-bezier(.22,.72,.26,1); }
+#book.push { transition: transform .63s cubic-bezier(.5,0,.75,.4); }
+@media (prefers-reduced-motion: reduce) {
+  #book.pull, #book.push, #book.anim, #book.anim .hinge, #scrim { transition: none; }
+}
+/* The cover is the only two-sided face: open the book and you look at its inside.
+   So it is a group with the art on one side and the pastedown on the other, hinged
+   on its left edge -- which is the spine edge, where a real board is hinged. */
+.hinge {
+  transform-style: preserve-3d; transform-origin: left center;
+  backface-visibility: visible; background: none !important;
+}
+.hinge > div {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; margin: 0;
+  background-size: 100% 100%; background-repeat: no-repeat;
+  backface-visibility: hidden;
+}
+/* The title is TYPE, not a picture. Live text in the page's own DOM means one
+   shared leaf serves all 1,150 books, it stays crisp at any size, and it is
+   selectable and readable to a screen reader. Sized in cqw so it tracks the leaf
+   rather than the viewport -- the object is drawn at a fixed height, but the
+   phone will want a smaller one. */
+.pageleaf { container-type: size; }
+/* The gutter. A page lying open curves away into the binding, and without this
+   the spread reads as two flat rectangles butted together. */
+.pageleaf::after, .hinge > div:nth-child(2)::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(90deg, #00000066, #0000 13%, #0000 97%, #0000001a);
+}
+.hinge > div:nth-child(2)::after { transform: scaleX(-1); }
+.leaf-type {
+  position: absolute; inset: 8% 10%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center; gap: 4cqh;
+  color: #2a2118; font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  text-shadow: 0 1px 0 #ffffff55;
+}
+.leaf-type .tt { font-size: 8.4cqw; line-height: 1.2; letter-spacing: .005em; }
+.leaf-type .by { font-size: 4cqw; letter-spacing: .16em; text-transform: uppercase;
+                 color: #4a3c2c; }
+.leaf-type .se { font-size: 3.6cqw; font-style: italic; color: #6a5940; }
+.leaf-type .rule { width: 34%; height: 1px; background: #8a7555; opacity: .65; }
+/* Set like a printed line on the page rather than drawn as a button, because it
+   is not one -- the whole right-hand page is the target. It says what the page
+   does, which a bare title page would not. */
+.leaf-type .go {
+  margin-top: 6cqh; font-size: 3.4cqw; letter-spacing: .2em;
+  text-transform: uppercase; color: #8a6f4a;
+  border-bottom: 1px solid #a98f66; padding-bottom: .35em; opacity: .85;
+}
+#obj.spread .pageleaf { cursor: pointer; }
+#obj.spread .hinge { cursor: pointer; }
+#obj.spread .pageleaf:hover .go { color: #5c4526; opacity: 1; }
+#obj .bar .open {
+  margin-left: 0; background: #3b2d1c; border-color: #57432a;
+}
+#obj .foot {
+  padding: 10px 18px 18px; color: var(--dim); font-size: 12.5px;
+  display: flex; gap: 20px; flex-wrap: wrap;
+}
+@media (max-width: 700px) {
+  :root { --shelf-h: 190px; }
+  input[type=search] { width: 120px; }
+  header h1 { font-size: 15px; }
+}
+
+/* AFTER the rules it overrides, not before them.
+   A media query adds no specificity, so `#obj .bar` inside one and `#obj .bar`
+   outside it are an exact tie, and a tie goes to whichever comes last. Written
+   up with the header rules this block sits above `#obj .bar`'s own declaration,
+   and align-items, gap, padding and flex-wrap were all quietly handed back --
+   only the properties the base rule happened not to mention survived, which is
+   why half of it appeared to work.
+   The test on the scrim lift found this: it looks for the FIRST rule selecting
+   #obj .bar and expects the lift on it, and that rule had become this one. */
+@media (max-width: 560px) {
+  /* The open-book bar had the same fault as the page header, and worse, because
+     it holds two buttons: the title broke over three lines, the author and series
+     over five, "close the book" over three, and the second close ran off the
+     edge. All of that came out of the stage's height, which is what the spread is
+     sized from -- so the book was pushed off the right of the screen as well.
+     One row, the title ellipsised, and the author left to the title leaf, which
+     is showing it two inches below in larger type anyway. */
+  #obj .bar {
+    align-items: center; flex-wrap: nowrap; gap: 8px; padding: 10px 12px;
+  }
+  #obj .bar b {
+    font-size: 15px; flex: 1 1 auto; min-width: 0;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #obj .bar span { display: none; }
+  /* Smaller, because the two of them together are what decide whether the row
+     fits: at the base size "close the book" plus "close" came to about 270px of
+     a 360px screen, the title would not give up enough to cover it, and the
+     second button went off the edge entirely. */
+  #obj .bar button {
+    flex: 0 0 auto; white-space: nowrap; padding: 7px 10px; font-size: 13px;
+  }
+  #obj .foot { padding: 8px 12px 14px; gap: 10px 16px; font-size: 12px; }
+}
+</style>
+<!-- Last, so it wins: empty on the desktop, the phone's own file in the app. -->
+<link rel="stylesheet" href="/static/device.css">
+</head>
+<body>
+<header>
+  <h1>The shelf</h1>
+  <span class="count" id="count"></span>
+  <span class="sp"></span>
+  <input type="search" id="q" placeholder="title, author, series" autocomplete="off">
+  <a class="back" href="/">covers</a>
+</header>
+<main id="main"></main>
+
+<div id="obj" role="dialog" aria-modal="true" aria-label="Book">
+  <div id="scrim"></div>
+  <div class="bar"><b id="ot"></b><span id="oa"></span>
+    <button class="open" id="oo" style="margin-left:auto">open it</button>
+    <button id="ox" style="margin-left:0">close</button></div>
+  <div id="stage"><div id="book"></div></div>
+  <div class="foot"><span id="od"></span><span id="ohint">drag to turn · double-click the cover to open · esc</span></div>
+</div>
+
+<script>
+"use strict";
+// The art is authored 1536 px tall. The shelf draws a spine at --shelf-h and the
+// object at OBJ_H; every width on screen is its real width times the same factor,
+// which is the whole point -- a 900-page book has to look like one.
+var ART_H = 1536;
+var OBJ_H = 520;
+var ART_W = 1024;
+// Recomputed per book, because the faces are built at this scale and cannot be
+// resized afterwards. 520 px tall is the most it ever is; a narrow window gets
+// less. See fitScale().
+var S = OBJ_H / ART_H;
+
+var state = { books: [], surf: null, rev: "0", by: {} };
+
+// Any pointer anywhere counts, not only one that lands on the stage.
+//
+// The hint under the book is written the moment a book is picked up -- which is
+// BEFORE the stage has ever been touched, because you picked it up by tapping a
+// spine. Reading the pointer type only from the stage's own pointerdown meant the
+// phone was told to "double-click the cover" and to press "esc", every single
+// time, right up until you had already dragged the book once.
+//
+// Capturing, so it has run before the spine's click handler opens anything.
+document.addEventListener("pointerdown", function (e) {
+  state.lastPointerType = e.pointerType || "mouse";
+}, { capture: true, passive: true });
+
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function surfUrl(kind, name) {
+  return "/surface/" + kind + "/" + name + ".webp?r=" + encodeURIComponent(state.rev);
+}
+function coverUrl(b) {
+  return "/api/cover/" + b.id + (b.cover_v ? "?v=" + encodeURIComponent(b.cover_v) : "");
+}
+// A face is stored downscaled to the build height. Recover its authored width from
+// its OWN built size rather than from a factor written here: the builder's height
+// is a flag, and a number assumed in two places is one that can disagree.
+function edgeFull(rec) {
+  return Math.round(rec.edge[0] * ART_H / rec.edge[1]);
+}
+
+function draw(filter) {
+  var main = document.getElementById("main");
+  main.replaceChildren();
+  var shown = 0, cases = 0;
+  var order = {};
+  state.books.forEach(function (b, i) { order[b.id] = i; });
+
+  // One plank per series, in the order the library already puts them in.
+  var groups = new Map();
+  state.books.forEach(function (b) {
+    if (filter && !filter(b)) return;
+    var k = b.series || "Standalone";
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(b);
+  });
+
+  // Read the shelf height ONCE. It is a CSS variable so the phone can have a
+  // shorter shelf, but asking the engine for it 1,150 times is a reflow each time.
+  var shelfH = parseFloat(getComputedStyle(document.documentElement)
+    .getPropertyValue("--shelf-h")) || 300;
+  var k = shelfH / ART_H;
+
+  groups.forEach(function (list, name) {
+    cases++;
+    var c = el("section", "case");
+    c.append(el("h2", null, name + "  ·  " + list.length));
+    var board = el("div", "board");
+    list.forEach(function (b) {
+      var rec = state.surf[b.id];
+      var btn = el("button", "spine" + (rec ? "" : " flat"));
+      btn.dataset.id = b.id;
+      btn.style.width = (rec ? Math.max(3, Math.round(rec.spine_px * k)) : 14) + "px";
+      // Remembered, not applied: lazyArt turns it on when the shelf comes near.
+      if (rec) { btn.dataset.art = surfUrl("spine", b.id); }
+      btn.title = b.title + " — " + b.author +
+        (rec ? "  (" + rec.pages + " pages)" : "  (no binding yet)");
+      btn.setAttribute("aria-label", btn.title);
+      btn.onclick = function () { open(b, btn); };
+      board.append(btn);
+      shown++;
+    });
+    c.append(board, el("div", "plank"));
+    main.append(c);
+  });
+
+  document.getElementById("count").textContent =
+    shown + " books · " + cases + " shelves";
+  if (!shown) main.append(el("p", "empty", "Nothing matches."));
+  lazyArt(main);
+}
+
+var artIn = null, artOut = null;
+
+/**
+ * Spine art, a shelf at a time, and let go again when you are well past it.
+ *
+ * Setting every background-image at once was fine for 706 books on a desktop and
+ * is not fine for 1,150 on a phone. A spine decodes to about 66 x 768 pixels --
+ * a fifth of a megabyte of bitmap -- so the whole library is something like 230
+ * MB of decoded images, far past what a WebView will hold. It does not fail; it
+ * EVICTS, and then re-fetches, and each re-fetch opens a zip over the storage
+ * framework. Chris watched the shelf paint itself completely and then go blank a
+ * minute later, which is that cycle losing.
+ *
+ * Two observers rather than one, so there is hysteresis: a shelf lights up a
+ * screen or so before it arrives and is not dropped until you are twice that far
+ * past it. One observer doing both would flap on anything sitting at the margin.
+ */
+function lazyArt(root) {
+  if (artIn) { artIn.disconnect(); artOut.disconnect(); }
+  if (!("IntersectionObserver" in window)) {
+    root.querySelectorAll(".spine[data-art]").forEach(function (b) {
+      b.style.backgroundImage = "url(" + b.dataset.art + ")";
+    });
+    return;
+  }
+  function light(c, on) {
+    if ((c.dataset.lit === "1") === on) return;
+    c.dataset.lit = on ? "1" : "";
+    c.querySelectorAll(".spine[data-art]").forEach(function (b) {
+      b.style.backgroundImage = on ? "url(" + b.dataset.art + ")" : "";
+    });
+  }
+  artIn = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) light(e.target, true); });
+  }, { rootMargin: "1200px 0px" });
+  artOut = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (!e.isIntersecting) light(e.target, false); });
+  }, { rootMargin: "2600px 0px" });
+  root.querySelectorAll(".case").forEach(function (c) {
+    artIn.observe(c);
+    artOut.observe(c);
+  });
+}
+
+// ---- the object -------------------------------------------------------------
+var yaw = -32, pitch = -8, drag = null, cur = null, opened = false;
+
+function face(w, h, tf, img) {
+  var d = el("div");
+  d.style.width = (w * S) + "px";
+  d.style.height = (h * S) + "px";
+  d.style.marginLeft = (-w * S / 2) + "px";
+  d.style.marginTop = (-h * S / 2) + "px";
+  d.style.transform = tf;
+  if (img) d.style.backgroundImage = "url(" + img + ")";
+  return d;
+}
+
+function open(b, from, restore) {
+  cur = b;
+  state.from = from || null;
+  // Before anything is built: the faces are sized in pixels at this scale and a
+  // later resize cannot reach them.
+  document.getElementById("obj").classList.add("on");
+  S = fitScale();
+  var rec = state.surf[b.id];
+  var book = document.getElementById("book");
+  book.replaceChildren();
+  var W = 1024, H = ART_H, D = rec ? rec.spine_px : 40;
+  var z = D * S / 2;
+
+  // The title leaf sits just under the cover, where the first recto actually is,
+  // so opening reveals it rather than conjuring it.
+  var leaf = face(W, H, "translateZ(" + (z - 2) + "px)", surfUrl("page", "leaf"));
+  leaf.className = "pageleaf";
+  var type = el("div", "leaf-type");
+  type.append(el("div", "tt", b.title), el("div", "rule"),
+              el("div", "by", b.author));
+  if (b.series) type.append(el("div", "se", b.series));
+  type.append(el("div", "go", "read this"));
+  leaf.append(type);
+  state.leaf = leaf;
+  book.append(leaf);
+
+  // The cover: art outside, pastedown inside, hinged on the spine edge.
+  var hinge = face(W, H, "translateZ(" + (z + 1) + "px)");
+  hinge.className = "hinge";
+  var outer = el("div");
+  outer.style.backgroundImage = "url(" + coverUrl(b) + ")";
+  var inner = el("div");
+  inner.style.transform = "rotateY(180deg)";
+  // A real pastedown if one has been drawn. Otherwise the leaf, darkened -- which
+  // is honestly a placeholder: the inside of a board is a different material from
+  // the text block, not a dimmer print of it.
+  if (state.pastedown) {
+    inner.style.backgroundImage = "url(" + surfUrl("page", "pastedown") + ")";
+  } else {
+    inner.style.backgroundImage = "url(" + surfUrl("page", "leaf") + ")";
+    inner.style.filter = "brightness(.82) saturate(.7)";
+  }
+  hinge.append(outer, inner);
+  hinge.dataset.z = z + 1;
+  // CLOSED, the cover takes a DOUBLE click to open. A single one is how you grab
+  // the book to turn it, and the drag guard only catches a pointer that actually
+  // moved, so a still-handed attempt to turn it was opening it instead.
+  hinge.ondblclick = function (e) {
+    e.preventDefault();
+    if (!opened && !state.lastMoved) setOpen(true);
+  };
+  // On TOUCH, a single tap opens it. There is no double tap on a phone worth
+  // having -- the browser claims it for zoom -- and the reason the desktop needs
+  // a double click does not apply: a tap that turns the book is a swipe, which
+  // moves far more than the 4 px the drag guard watches for, so a still tap is
+  // unambiguous. Decided per EVENT rather than by a media query, so a laptop
+  // with a touchscreen behaves correctly for whichever input was actually used.
+  // Safe on the cover because a CLOSED book hit-tests normally; see below.
+  hinge.onclick = function (e) {
+    if (!opened && !state.lastMoved && state.lastPointerType === "touch") {
+      // STOP IT HERE. The same click carries on to the stage, which by then
+      // sees an open book and a point outside the title leaf -- and closes it
+      // again, in the same tick. Measured: the cover opened to -168deg and was
+      // back at 0 before anything could be drawn, so on a phone the tap would
+      // have looked like nothing happening at all.
+      e.stopPropagation();
+      setOpen(true);
+    }
+  };
+  // The OPEN spread is NOT handled here. The cover at that point is rotated
+  // -168deg with a backface-hidden face toward the reader, and Chrome will paint
+  // that but will not hit-test it: measured, a click on the visibly-there left
+  // page came back `elementsFromPoint -> [stage, scrim, obj, ...]` with nothing
+  // of the book in the list at all. So the spread is decided on the stage, by
+  // which side of the gutter the click fell -- see onSpreadClick.
+  book.append(hinge);
+  state.hinge = hinge;
+
+  if (rec) {
+    book.append(face(W, H, "rotateY(180deg) translateZ(" + (D * S / 2) + "px)",
+                     surfUrl("back", rec.back)));
+    book.append(face(D, H, "rotateY(-90deg) translateZ(" + (W * S / 2) + "px)",
+                     surfUrl("spine", b.id)));
+    // The fore-edge is NARROWER than the spine, and that is not a mistake: the
+    // spine width includes the case, the fore-edge is two 14 px boards with the
+    // paper between them. It is stored downscaled, so scale it back by its own
+    // built height rather than assuming the factor.
+    var edgeW = edgeFull(rec);
+    book.append(face(edgeW, H, "rotateY(90deg) translateZ(" + (W * S / 2) + "px)",
+                     surfUrl("edge", b.id)));
+    // Head and tail are the paper block seen end-on: 1004 of the 1024 wide,
+    // because a 20 px square of board stands proud at the fore-edge. They are
+    // never taller than the build height, so they are stored at full size.
+    var capW = rec.head[0], capD = rec.head[1];
+    var inset = (W - capW) * S / 2;
+    book.append(face(capW, capD, "translateX(" + (-inset) + "px) rotateX(90deg) translateZ("
+                     + (H * S / 2) + "px)", surfUrl("head", b.id)));
+    book.append(face(capW, capD, "translateX(" + (-inset) + "px) rotateX(-90deg) translateZ("
+                     + (H * S / 2) + "px)", surfUrl("tail", b.id)));
+  }
+
+  document.getElementById("ot").textContent = b.title;
+  document.getElementById("oa").textContent =
+    b.author + (b.series ? " · " + b.series : "");
+  document.getElementById("od").textContent = rec
+    ? rec.pages + " pages · spine " + rec.spine_px + " px · fore-edge "
+      + Math.round(rec.edge[0] * ART_H / rec.edge[1]) + " px"
+    : "no binding built for this book yet";
+  opened = false;
+  // A book opened, closed and then picked up again must come back turnable.
+  document.getElementById("stage").classList.remove("open");
+  document.getElementById("obj").classList.remove("spread");
+  hint(false);
+  document.getElementById("oo").textContent = "open it";
+
+  var obj = document.getElementById("obj");
+  var scrim = document.getElementById("scrim");
+  book.classList.remove("pull", "push", "anim");
+  clearTimeout(state.pullTimer);
+  obj.classList.add("on", "loading");
+  scrim.style.opacity = "0";
+
+  // NOTHING HAPPENS UNTIL THE BOOK CAN BE SEEN. Laid out and measured here --
+  // `loading` is visibility:hidden, which keeps every rectangle real -- but not
+  // painted and not moving until its faces have their pictures.
+  //
+  // Measured from a screen recording on another machine over the wifi: the
+  // first open after a rebuild sat for a second and a half with the shelf
+  // untouched, the dialog's bar and footer filled in, and no book anywhere.
+  // The book was there the whole time -- standing in its slot at yaw 90, which
+  // is edge-on, directly behind its own still-visible spine. It had started its
+  // pull against eight images that had not arrived, so there was nothing to
+  // see moving and nothing to see when it stopped.
+  //
+  // So: measure the slot now, start the book in it, and hold.
+  state.slot = (from && !restore) ? slotOf(from) : null;
+  yaw = state.slot ? 90 : -32;
+  pitch = state.slot ? 0 : -8;
+  turn();
+
+  whenFacesReady(function () {
+    obj.classList.remove("loading");
+    if (from) from.style.visibility = "hidden";   // it is in your hand now
+    if (restore) {
+      // Already open and already out of the row: stand it exactly as it was
+      // left. No pull, no swing -- those are the sound of something happening,
+      // and nothing is happening, you are returning.
+      scrim.style.opacity = "1";
+      setOpen(true);
+      book.classList.remove("anim", "pull");
+      return;
+    }
+    if (state.slot) {
+      void book.offsetWidth;                      // start where we said, then move
+      book.classList.add("pull");
+      state.slot = null;
+      state.pullTimer = afterTransition(book, function () {
+        book.classList.remove("pull");
+      });
+    }
+    scrim.style.opacity = "1";
+    yaw = -32; pitch = -8;
+    turn();
+  }, 1200);
+}
+
+// Into the reading view, the same URL the covers shelf uses. A full navigation
+// rather than anything clever: the reading view owns the position, the bookmarks
+// and the pager, and half-loading it inside a page about bindings would be a
+// second place for all of that to live.
+function launch(b) {
+  // `from=shelf` is what lets the reader send you back to the book standing
+  // open, rather than to the covers page it would otherwise go to.
+  location.href = "/read?b=" + encodeURIComponent(b.id) + "&from=shelf";
+}
+
+// Keep the address honest about what is on screen. Two things fall out of it
+// for free: the browser's own Back button returns you to the book you had
+// open, and the reader has somewhere to send you that is not the top of the
+// shelf. replaceState, not pushState -- opening a book is not a page you
+// should have to press Back through twice.
+function markUrl() {
+  var want = (cur && opened) ? "/shelf?open=" + encodeURIComponent(cur.id) : "/shelf";
+  if (location.pathname + location.search !== want) {
+    try { history.replaceState(null, "", want); } catch (e) { /* file://, no-op */ }
+  }
+}
+
+function turn() {
+  // Open, the book is a SPREAD: the cover lies to the left of the block, so the
+  // whole thing is two leaves wide and has to slide right to stay centred.
+  var fit = opened ? (state.openFit || 1) : 1;
+  var shift = opened ? ART_W * S * fit / 2 : 0;
+  // ALWAYS the same four functions in the same order, even when three of them are
+  // identities. CSS can only interpolate transform lists function-by-function when
+  // the lists match; mismatched ones fall back to decomposing a matrix, and the
+  // book takes a curved, skewing path out of the shelf instead of a straight one.
+  var p = state.slot || { x: 0, y: 0, k: 1 };
+  document.getElementById("book").style.transform =
+    "translate(" + (p.x + shift) + "px," + p.y + "px) scale(" + (p.k * fit) + ") " +
+    "rotateX(" + pitch + "deg) rotateY(" + yaw + "deg)";
+}
+
+// The biggest the book can be and still fit the space it is shown in. The object
+// was a fixed 520 px tall, which is fine on a desktop and runs a 357 px-wide
+// phone clean off the screen -- and the OPEN book is twice as wide again, so the
+// title page simply left the viewport. Measured on a 357 px pane.
+function fitScale() {
+  var st = document.getElementById("stage").getBoundingClientRect();
+  if (!st.width || !st.height) return OBJ_H / ART_H;
+  return Math.min(OBJ_H / ART_H, st.height * 0.88 / ART_H, st.width * 0.88 / ART_W);
+}
+
+// Open, the book is two leaves wide. Rather than build it smaller -- which would
+// make every closed book small to suit a state it is not in -- the spread is
+// scaled down only while it is open, and only when it would not otherwise fit.
+function openFit() {
+  var st = document.getElementById("stage").getBoundingClientRect();
+  if (!st.width) return 1;
+  return Math.min(1, (st.width * 0.94) / (2 * ART_W * S));
+}
+
+// Where the book has to start (or end) so it sits exactly in its slot on the
+// plank: the offset from the stage's centre to the spine's, and the scale that
+// makes the object's 1536 px height match the spine's drawn height.
+// How long the element's transition will actually take, read from the CSS rather
+// than repeated here. The duration and the tidy-up that waits for it have to
+// agree, and a number written in two places is a number that will disagree the
+// first time one of them is adjusted -- which is the next thing that happens to
+// an animation. Returns 0 under prefers-reduced-motion, where the rule sets
+// `transition: none`, so the tidy-up runs on the next tick instead of after a
+// long dead wait for a transition that is never going to happen.
+function durationOf(el) {
+  var cs = getComputedStyle(el);
+  var sum = function (s) {
+    return Math.max.apply(null, (s || "0s").split(",").map(function (v) {
+      v = v.trim();
+      return (parseFloat(v) || 0) * (v.indexOf("ms") >= 0 ? 1 : 1000);
+    }));
+  };
+  return sum(cs.transitionDuration) + sum(cs.transitionDelay);
+}
+
+// Run fn once the element's transition has had time to finish. 40 ms of slack so
+// the class is not pulled off on the very frame the transition lands.
+function afterTransition(el, fn) {
+  return setTimeout(fn, durationOf(el) + 40);
+}
+
+// Calls back once every face has its picture, or after `cap` ms, whichever is
+// first. The faces fall back to a dark fill while their image is in flight, and
+// the title is live DOM text that paints at once -- so a book shown before its
+// paper has arrived is grey type on a dark hole. The pull animation hides that
+// on the way off the shelf; coming back from the reader there is no animation
+// to hide behind, and the first build after a rebuild is always a cache miss
+// because the revision is in the URL.
+//
+// A cap, not a promise of completeness: a face that never loads must not leave
+// the shelf stuck behind a hidden overlay.
+function whenFacesReady(cb, cap) {
+  var urls = [].slice.call(document.querySelectorAll("#book > div, .hinge > div"))
+    .map(function (d) {
+      var m = /url\("(.*?)"\)/.exec(d.style.backgroundImage || "");
+      return m && m[1];
+    })
+    .filter(Boolean);
+  var left = urls.length, done = false;
+  var finish = function () { if (!done) { done = true; cb(); } };
+  var t = setTimeout(finish, cap || 900);
+  if (!left) { clearTimeout(t); return finish(); }
+  urls.forEach(function (u) {
+    var im = new Image();
+    im.onload = im.onerror = function () {
+      if (--left === 0) { clearTimeout(t); finish(); }
+    };
+    im.src = u;          // same URL, same cache entry: fires at once when warm
+  });
+}
+
+function slotOf(el) {
+  var sr = el.getBoundingClientRect();
+  var st = document.getElementById("stage").getBoundingClientRect();
+  if (!sr.height || !st.height) return null;
+  return {
+    x: (sr.left + sr.width / 2) - (st.left + st.width / 2),
+    y: (sr.top + sr.height / 2) - (st.top + st.height / 2),
+    k: sr.height / (ART_H * S)
+  };
+}
+
+function setOpen(on) {
+  if (!state.hinge) return;
+  opened = on;
+  var book = document.getElementById("book");
+  book.classList.add("anim");
+  // 168, not 180: a board that swung dead flat would lie exactly in the plane of
+  // the page behind it and the two would fight for the same pixels.
+  state.hinge.style.transform = "translateZ(" + state.hinge.dataset.z + "px) rotateY("
+    + (on ? -168 : 0) + "deg)";
+  state.openFit = on ? openFit() : 1;
+  if (on) { yaw = 0; pitch = -6; }
+  turn();
+  clearTimeout(state.animTimer);
+  state.animTimer = setTimeout(function () { book.classList.remove("anim"); }, 1150);
+  document.getElementById("oo").textContent = on ? "close the book" : "open it";
+  document.getElementById("stage").classList.toggle("open", on);
+  document.getElementById("obj").classList.toggle("spread", on);
+  hint(on);
+  markUrl();
+}
+/** The line under the book, in the language of the device reading it.
+ *
+ * It was written out in three places and only one of them knew about touch, so
+ * the phone was being told to double-click something, and to press esc on a
+ * keyboard it does not have. One function, asked twice. */
+function hint(open) {
+  var touch = state.lastPointerType === "touch";
+  document.getElementById("ohint").textContent = open
+    ? (touch ? "left page closes it · right page starts reading"
+             : "left page closes it · right page starts reading · esc")
+    : (touch ? "swipe to turn it · tap the cover to open"
+             : "drag to turn · double-click the cover to open · esc");
+}
+
+function close() {
+  var obj = document.getElementById("obj");
+  var book = document.getElementById("book");
+  var from = state.from;
+  var hinge = state.hinge;
+  cur = null;
+  state.hinge = null;
+  state.from = null;
+  clearTimeout(state.pullTimer);
+  book.classList.remove("pull", "anim");
+  obj.classList.remove("spread", "loading");
+  // Snap the cover shut before it goes back. A book cannot be slid into a row
+  // lying open, and leaving it open would send the spread flying at the plank.
+  if (opened && hinge) hinge.style.transform =
+    "translateZ(" + hinge.dataset.z + "px) rotateY(0deg)";
+  opened = false;
+  markUrl();
+
+  // Goes back where it came from, if it came from anywhere -- a book reached by
+  // the search box after the shelf was refiltered has no slot to return to, and
+  // animating it to a stale rectangle would be worse than not animating at all.
+  var slot = from && from.isConnected ? slotOf(from) : null;
+  document.getElementById("scrim").style.opacity = "0";
+  if (!slot) {
+    obj.classList.remove("on");
+    if (from) from.style.visibility = "";
+    return;
+  }
+  book.classList.add("push");
+  state.slot = slot;
+  yaw = 90; pitch = 0;
+  turn();
+  state.pullTimer = afterTransition(book, function () {
+    book.classList.remove("push");
+    obj.classList.remove("on");
+    from.style.visibility = "";
+    state.slot = null;
+  });
+}
+
+var stage = document.getElementById("stage");
+stage.addEventListener("pointerdown", function (e) {
+  // A fresh press is a fresh gesture, so whatever the last one did stops
+  // counting here. Without this, lastMoved stayed true for ever after the first
+  // drag and swallowed every double-click that followed it -- the guard was
+  // written when a single click opened the book, where it only had to survive
+  // one gesture, and it quietly outlived its reason.
+  state.lastMoved = false;
+  state.lastPointerType = e.pointerType || "mouse";
+  // An OPEN book does not turn. A spread seen from the side is not a thing you
+  // can look at: the two leaves are a single plane with no thickness, so the
+  // fore-edge and the head slide out from behind them as a loose slab. Closed,
+  // the object is a solid and every angle is honest; open, only front-on is.
+  if (opened) return;
+  drag = { x: e.clientX, y: e.clientY, yaw: yaw, pitch: pitch, moved: false };
+  stage.classList.add("drag");
+  // NO setPointerCapture. It is the obvious call here and it silently breaks the
+  // cover: a captured pointer retargets the compatibility mouse events too, so
+  // every click and dblclick is delivered to #stage instead of to whatever was
+  // under the pointer, and the cover's own handler never runs. Measured -- the
+  // event log read `dblclick @ stage`. Window listeners do the same job (a drag
+  // that leaves the stage keeps turning the book) and leave the click path
+  // alone. See also: the test that dispatched dblclick straight at the hinge and
+  // passed, having skipped the only part that was broken.
+  window.addEventListener("pointermove", onDragMove);
+  window.addEventListener("pointerup", onDragEnd);
+  window.addEventListener("pointercancel", onDragEnd);
+});
+
+function onDragMove(e) {
+  if (!drag || opened) return;
+  var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  // A turn and a tap start identically. Below 4 px it is still a tap, so the
+  // cover can be clicked open without the hand's own wobble counting as a drag.
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+  drag.moved = true;
+  yaw = drag.yaw + dx * 0.45;
+  pitch = Math.max(-85, Math.min(85, drag.pitch - dy * 0.3));
+  turn();
+}
+
+function onDragEnd() {
+  // Remembered past the pointerup, because the click the cover's handler sees
+  // arrives AFTER it: without this, every turn that ended on the cover would
+  // also toggle the book.
+  state.lastMoved = !!(drag && drag.moved);
+  drag = null;
+  stage.classList.remove("drag");
+  window.removeEventListener("pointermove", onDragMove);
+  window.removeEventListener("pointerup", onDragEnd);
+  window.removeEventListener("pointercancel", onDragEnd);
+}
+// The two things you can do with an open book: put it back, or read it. Which
+// one is decided by the side of the GUTTER the click fell on, and the gutter is
+// the left edge of the title leaf -- an unrotated element whose rectangle is
+// exact, unlike the cover's.
+function onSpreadClick(e) {
+  if (!opened || state.lastMoved || !cur || !state.leaf) return false;
+  var r = state.leaf.getBoundingClientRect();
+  if (e.clientX >= r.left && e.clientX <= r.right &&
+      e.clientY >= r.top && e.clientY <= r.bottom) {
+    launch(cur);
+  } else {
+    setOpen(false);
+  }
+  return true;
+}
+stage.onclick = function (e) {
+  if (onSpreadClick(e)) return;
+  if (state.lastMoved) return;
+  // Off the book, with the book closed: put it back. `e.target === stage` is
+  // the test because a closed book's faces hit-test normally, so anything that
+  // lands on the stage itself is the dark beside it. The open spread never gets
+  // here -- onSpreadClick has already answered.
+  if (e.target === stage) close();
+};
+
+document.getElementById("ox").onclick = close;
+// Clicking the dark: closes the book if it is open, and otherwise puts it back
+// on the shelf -- the same ladder Escape walks, one rung per click. Guarded by
+// lastMoved, because a turn that carries the pointer off the book ends with a
+// click out here, and that is a gesture finishing rather than a dismissal.
+document.getElementById("scrim").onclick = function (e) {
+  if (state.lastMoved) return;
+  if (!onSpreadClick(e)) close();
+};
+document.getElementById("oo").onclick = function () { setOpen(!opened); };
+addEventListener("keydown", function (e) {
+  if (e.key === "Escape") { opened ? setOpen(false) : close(); }
+  if (e.key === " " && cur) { e.preventDefault(); setOpen(!opened); }
+});
+
+var q = document.getElementById("q");
+var timer = null;
+q.oninput = function () {
+  clearTimeout(timer);
+  timer = setTimeout(function () {
+    var t = q.value.trim().toLowerCase();
+    draw(t ? function (b) {
+      return (b.title + " " + b.author + " " + (b.series || "")).toLowerCase()
+        .indexOf(t) >= 0;
+    } : null);
+  }, 150);
+};
+
+Promise.all([
+  fetch("/api/library").then(function (r) { return r.json(); }),
+  fetch("/api/surfaces").then(function (r) { return r.json(); })
+]).then(function (r) {
+  state.books = r[0].books;
+  var s = r[1];
+  state.surf = s.books || {};
+  state.rev = s.rev || "0";
+  state.pastedown = !!s.pastedown;
+  if (!s.have) {
+    document.getElementById("main").append(el("p", "empty",
+      "No bindings have been built yet. Run tools/build_surfaces.py and reload."));
+    document.getElementById("count").textContent = r[0].books.length + " books";
+    return;
+  }
+  draw(null);
+  var c = s.counts;
+  if (c && c.with_surfaces < c.in_library) {
+    document.getElementById("count").textContent +=
+      "  ·  " + (c.in_library - c.with_surfaces) + " without a binding";
+  }
+
+  // ?open=<id> puts that book back on the stage, standing open. This is how you
+  // come back from reading: the reader sends you here, and the browser's own
+  // Back button lands here too, because the address was kept in step while the
+  // book was open. A book that is no longer in the library is simply ignored --
+  // the shelf, not the URL, decides what exists.
+  var want = new URLSearchParams(location.search).get("open");
+  if (want) {
+    var b = state.books.filter(function (x) { return x.id === want; })[0];
+    var btn = document.querySelector('.spine[data-id="' + CSS.escape(want) + '"]');
+    if (b) {
+      open(b, btn || null, true);
+      if (btn) btn.scrollIntoView({ block: "nearest", inline: "center" });
+    } else {
+      history.replaceState(null, "", "/shelf");
+    }
+  }
+});
+</script>
+</body>
+</html>

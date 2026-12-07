@@ -1,0 +1,9 @@
+# gradlew is a shell script. Git on this box has core.autocrlf on, which would
+# commit it with CRLF, and a CRLF shell script does not run anywhere but Windows --
+# where gradlew.bat is used instead, so nothing here would ever have noticed.
+gradlew text eol=lf
+*.sh text eol=lf
+
+# The wrapper jar is not text, whatever a diff might think.
+*.jar binary
+*.webp binary

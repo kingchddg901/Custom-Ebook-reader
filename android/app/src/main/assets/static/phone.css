@@ -1,0 +1,49 @@
+/* What the phone wants and the desktop does not.
+ *
+ * Served for /static/device.css by the app's own route table, so it lands last and
+ * wins without !important. The desktop's copy of that path is empty.
+ *
+ * Only DEVICE facts belong here. Anything that is really about WIDTH -- the folded
+ * filter bar, the stacked Type panel, the search box on its own row -- lives in the
+ * shared stylesheets' `@media (max-width: 560px)` blocks, because a narrow desktop
+ * window deserves the same treatment and would not get it from here.
+ */
+
+/* Finger-sized. A 26px chip is comfortable with a mouse and a nuisance with a
+   thumb; 44px is the size at which people stop missing. */
+.chip,
+.sel select,
+.seg button,
+#bar .chip,
+.sheet-foot button {
+  min-height: 44px;
+}
+.grid2 input[type="range"] {
+  /* The thumb is the target, and the default one is about 16px across. */
+  height: 32px;
+}
+
+/* Nothing here has a pointer, so every :hover rule is either dead or -- worse --
+   sticky, left painted on after a tap until you touch something else. */
+@media (hover: none) {
+  .edge:hover, .edge.right:hover { background: none; }
+  a.back:hover { color: var(--dim); }
+  .book:hover .art, .book:focus-visible .art { transform: none; }
+}
+
+/* Under the camera cutout and round the gesture bar. The app already pads the
+   window for the system bars, so this is only for a page that paints to the edge
+   of what is left. */
+body {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* The shelf's plank and the reading view both run full-bleed and must not pick up
+   the body padding above, or the plank stops reaching the edges. */
+#main, #stage, .reading #bar, .reading #foot {
+  margin-left: calc(-1 * env(safe-area-inset-left));
+  margin-right: calc(-1 * env(safe-area-inset-right));
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}

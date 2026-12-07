@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  No permissions at all, deliberately.
+
+  The books are reached through the Storage Access Framework: you pick the folder
+  once and the app holds a persistable grant to that folder and nothing else. That
+  needs no READ_EXTERNAL_STORAGE, no MANAGE_EXTERNAL_STORAGE, and it keeps working
+  on every Android version rather than depending on which side of the scoped-storage
+  change the phone is on. It also survives uninstalling the app, which the app's own
+  private folder would not: 1.7 GB is too much to lose to a reinstall.
+
+  INTERNET is the one permission here, and it arrived with sync. It buys exactly one
+  thing: reconciling your reading places with the desktop, at the address written in
+  catalogue.json by the machine that holds the library. Sync.kt refuses any address
+  outside the private ranges before it opens a connection, so this cannot become a
+  way out of the house — see res/xml/network_security_config.xml for why that
+  narrowing is in code rather than here.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application
+        android:allowBackup="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.BookReader">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.BookReader">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

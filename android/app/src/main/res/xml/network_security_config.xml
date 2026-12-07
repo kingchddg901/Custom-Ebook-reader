@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext, because the thing on the other end is a plain HTTP server on the wifi.
+
+  Android has refused cleartext by default since targetSdk 28, and rightly. The
+  reader is http and always has been: it is a local server on a home network with a
+  passcode at the door, and giving it a certificate a phone would trust is a
+  certificate authority to run, for one machine, in one house.
+
+  This file cannot say what it means to say. A domain-config takes hostnames, and
+  the address here is a LAN IP that changes with the router's lease, so the only
+  expressible rule is "cleartext allowed" and the narrowing has to live somewhere
+  else. It lives in Sync.kt, which refuses any address outside the private ranges
+  before it opens a connection — the one place it can be read, tested and ablated.
+  That is the whole of the app's networking: one host, from catalogue.json, on the
+  wifi.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -1,0 +1,188 @@
+/* The reading view. The page itself gets out of the way: chrome at the edges, text in
+   the middle, and nothing animated while you are reading. */
+
+body.reading {
+  height: 100vh; height: 100dvh;
+  display: grid;
+  /* An implicit `auto` column takes its minimum from the widest item's MIN-CONTENT,
+     and the top bar's chips set a floor a phone cannot meet: at 375px the grid came
+     out 489px wide, so the right quarter of every page sat off the screen -- in paged
+     mode as well as reflowed, because the iframe is stretched to the column. minmax(0,
+     ...) lets the column be as narrow as the screen and makes the bar shrink instead,
+     which is what the title's ellipsis is there for. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr auto;   /* bar, notice, text, foot */
+  overflow: hidden;
+}
+
+#bar, #foot {
+  display: flex; align-items: center; gap: 12px;
+  /* Without this the flex items' automatic minimum keeps the bar from shrinking, and
+     the bar is what the grid column sizes itself to. */
+  min-width: 0;
+  padding: 8px 14px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12.5px;
+}
+#foot { border-bottom: 0; border-top: 1px solid var(--line-soft); color: var(--ink-faint); }
+#bar a.chip { text-decoration: none; }
+.bk { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.bk-t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-a { color: var(--ink-faint); white-space: nowrap; overflow: hidden;
+        text-overflow: ellipsis; }
+
+/* Rows are pinned explicitly. With implicit placement, hiding the notice bar removes a
+   grid item and shifts everything up a row -- the text area lands on an `auto` row and
+   collapses, while the footer takes the 1fr. */
+#bar    { grid-row: 1; }
+#notice { grid-row: 2; }
+#stage  { grid-row: 3; }
+#foot   { grid-row: 4; }
+
+#stage { position: relative; min-height: 0; background: var(--bg); }
+#page { width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
+
+/* Click targets at the edges. Transparent: a reader should not be covered in buttons. */
+.edge {
+  position: absolute; top: 0; bottom: 0; width: 15%;
+  background: none; border: 0; cursor: pointer; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+.edge.left { left: 0; } .edge.right { right: 0; }
+.edge:hover { background: linear-gradient(to right,
+              color-mix(in oklab, var(--ink) 7%, transparent), transparent); }
+.edge.right:hover { background: linear-gradient(to left,
+                    color-mix(in oklab, var(--ink) 7%, transparent), transparent); }
+.edge:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+/* Hidden while there is still scrolling to do, because a transparent button over
+   the text eats the drag. Back again at the ends, where there is no drag left to
+   protect and they are the only way on -- see read.js:markEnds. */
+body[data-mode="scroll"] .edge { display: none; }
+body[data-mode="scroll"].at-top .edge.left { display: block; }
+body[data-mode="scroll"].at-bottom .edge.right { display: block; }
+/* And faintly visible, unlike their paged counterparts. Those are learned once
+   and used for a whole book; these appear at a moment when you are looking for a
+   way out of a page that will not move, and an invisible target is no answer. */
+body[data-mode="scroll"] .edge.left {
+  background: linear-gradient(to right,
+              color-mix(in oklab, var(--ink) 9%, transparent), transparent);
+}
+body[data-mode="scroll"] .edge.right {
+  background: linear-gradient(to left,
+              color-mix(in oklab, var(--ink) 9%, transparent), transparent);
+}
+
+/* Type panel */
+.typebody { padding: 18px 20px 6px; }
+.typebody h3 { margin: 0 0 14px; font-size: 16px; }
+/* minmax(0, 1fr), not 1fr, for the reason written out at the top of this file for
+   #stage: a 1fr column's automatic minimum is its content's MIN-CONTENT, and the
+   widest item here is a row of three segmented buttons reading "OpenDyslexic",
+   "Serif", "Sans". On a phone that floor is wider than the screen, so the grid grew
+   past the dialog -- which is sized at calc(100vw - 32px) and was never the problem
+   -- and the right-hand end of every slider, "Justify", "Scroll" and the third
+   theme sat off the edge with no way to reach them.
+   The same lesson, in the same stylesheet, applied to one grid and not the other. */
+.grid2 { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 11px 14px;
+         align-items: center; font-size: 13px; }
+.grid2 label { color: var(--ink-dim); white-space: nowrap; }
+/* margin:0 because a range input carries a small default margin of its own, and
+   width:100% is measured BEFORE it -- so the row came out 2px wider than the grid
+   and the panel grew a horizontal scrollbar for two pixels of nothing. */
+.grid2 input[type="range"] { width: 100%; margin: 0; }
+.grid2 .val { color: var(--ink-faint); font-variant-numeric: tabular-nums;
+              min-width: 3.4em; text-align: right; font-size: 12px; }
+.grid2 select { width: 100%; }
+.seg { display: flex; gap: 6px; }
+/* `flex: 1` is `1 1 0`, which makes every button the SAME width -- so the row is
+   three times the widest label whether or not that fits, and on a phone it did not.
+   Basis `auto` lets each button take its own text and share what is left over, which
+   is what fits "OpenDyslexic | Serif | Sans" into the same space that could not hold
+   three equal thirds of it.
+   min-width:0 stays as the floor for a row that genuinely cannot fit: without it a
+   flex item will not shrink below its content at all. The ellipsis is the last
+   resort, not the normal case -- truncating "Dark | Sepia | Light" to "Da… | Se… |
+   Li…" is worse than no labels. */
+.seg button { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+              white-space: nowrap;
+              background: var(--bg-sunken); color: var(--ink-dim);
+              border: 1px solid var(--line); border-radius: var(--radius);
+              padding: 6px 8px; font: inherit; font-size: 12.5px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink);
+                                   border-color: var(--accent); }
+
+/* A control that shows what it chooses.
+   The theme buttons are painted in the page and the ink they select, so the choice
+   is a thing you can look at rather than a word you have to try. The colours come
+   from the --theme-*-bg/ink tokens in app.css, which are also what the themes
+   themselves are built from -- a swatch written out separately would eventually be
+   a swatch that lies.
+   These selectors carry one attribute more than the aria-pressed rule above, so the
+   swatch survives being selected and does not get painted over by the accent. */
+.seg[data-key="theme"] button[data-val="dark"]  { background: var(--theme-dark-bg);
+                                                  color: var(--theme-dark-ink); }
+.seg[data-key="theme"] button[data-val="sepia"] { background: var(--theme-sepia-bg);
+                                                  color: var(--theme-sepia-ink); }
+.seg[data-key="theme"] button[data-val="light"] { background: var(--theme-light-bg);
+                                                  color: var(--theme-light-ink); }
+/* Selection is a ring, for the same reason: a fill would hide the answer. It reads
+   on all three because the accent sits between them in lightness. */
+.seg[data-key="theme"] button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+  font-weight: 600;
+}
+.fontcheck { margin: 14px 0 0; font-size: 11.5px; color: var(--ink-faint);
+             border-top: 1px solid var(--line-soft); padding-top: 10px; line-height: 1.5; }
+.fontcheck .ok { color: var(--good); }
+.fontcheck .bad { color: var(--bad); }
+
+@media (max-width: 560px) {
+  #bar { gap: 8px; padding: 7px 10px; }
+  #chap-wrap { display: none; }
+  .bk-a { display: none; }
+  .edge { width: 22%; }
+
+  /* Three columns of label, control and value cannot be made to fit a phone. Even
+     with the grid allowed to shrink, the control column came out about 160px and
+     "Dark | Sepia | Light" truncated to "D… | Se… | Li…", which is worse than no
+     labels at all. Stacked, every control gets the dialog's whole width and nothing
+     is abbreviated. Taller, and height is the cheap direction here -- so long as the
+     panel can scroll, which is what the max-height below is for. */
+  .grid2 { grid-template-columns: minmax(0, 1fr); gap: 2px 0; }
+  .grid2 label { margin-top: 12px; }
+  .grid2 label:first-child { margin-top: 0; }
+  .grid2 .val { text-align: left; min-width: 0; }
+  .typebody { max-height: 68vh; overflow-y: auto; }
+}
+
+/* A notice that needs an answer: your phone got further, or the book changed under a
+   saved position. It sits in the layout rather than floating over the text. */
+#notice {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px; font-size: 12.5px;
+  background: color-mix(in oklab, var(--warn) 16%, var(--bg));
+  border-bottom: 1px solid var(--line);
+}
+#notice[hidden] { display: none; }
+#notice-text { flex: 1; min-width: 0; }
+
+.mark {
+  display: flex; gap: 10px; align-items: flex-start;
+  padding: 9px 0; border-bottom: 1px solid var(--line-soft);
+}
+.mark:last-child { border-bottom: 0; }
+.mark button.jump {
+  flex: 1; text-align: left; background: none; border: 0; color: inherit;
+  font: inherit; cursor: pointer; padding: 0; min-width: 0;
+}
+.mark .where { font-size: 11px; color: var(--ink-faint); margin-bottom: 2px; }
+.mark .snip { font-size: 12.5px; line-height: 1.4; }
+.mark .stale { color: var(--warn); font-size: 11px; }
+.mark button.del {
+  background: none; border: 0; color: var(--ink-faint); cursor: pointer;
+  font: inherit; font-size: 15px; line-height: 1; padding: 2px 4px;
+}
+.mark button.del:hover { color: var(--bad); }
+#marks-list .empty { padding: 18px 0; }

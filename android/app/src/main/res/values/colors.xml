@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The shelf's own background, so the window behind the WebView is the same
+         colour as the page that lands on it and there is no flash between them. -->
+    <color name="page_bg">#17130E</color>
+    <color name="ink">#E8DCC8</color>
+    <color name="ink_dim">#9A8870</color>
+</resources>

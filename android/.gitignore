@@ -1,0 +1,27 @@
+# Where the Android SDK is on THIS machine. Local by definition, and the file the
+# SDK tooling writes without asking.
+local.properties
+
+# The root ignores *.webp, for good reason: cover art and contact sheets are large
+# and are made elsewhere. But the two page textures ARE part of this app -- one leaf
+# and one pastedown, 13 KB together, shared by all 1,150 books and therefore in the
+# APK rather than copied into each of them. Ignored, they would sit on this machine
+# only, and the APK would build here and nowhere else, with the shelf opening every
+# book onto a blank page. That is a fault no test on this box can see.
+!app/src/main/assets/**/*.webp
+
+# And the launcher icon, for exactly the same reason: the root ignores *.png
+# because cover art is large and made elsewhere, but these five densities ARE the
+# app. Unignored they would sit on this machine only, and the APK would build
+# everywhere else with no icon at all -- which nothing here would fail on.
+# tools/make_app_icon.py regenerates them from the source artwork.
+!app/src/main/res/mipmap-*/*.png
+
+.gradle/
+build/
+app/build/
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/

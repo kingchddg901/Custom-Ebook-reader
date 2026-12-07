@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Book reader</title>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  body { display: grid; place-items: center; min-height: 100vh; min-height: 100dvh;
+         padding: 24px; }
+  .box { width: 100%; max-width: 360px; }
+  h1 { font-size: 19px; margin: 0 0 6px; }
+  p.sub { color: var(--ink-faint); font-size: 13px; margin: 0 0 20px; line-height: 1.5; }
+  label { display: block; font-size: 12.5px; color: var(--ink-dim); margin-bottom: 6px; }
+  input[type="password"] {
+    width: 100%; background: var(--bg-sunken); color: var(--ink);
+    border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 12px 13px; font: inherit; font-size: 17px; letter-spacing: 0.08em;
+  }
+  input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.go { width: 100%; margin-top: 14px; background: var(--accent);
+              color: var(--accent-ink); border: 0; border-radius: var(--radius);
+              padding: 12px; font: inherit; font-weight: 600; font-size: 15px;
+              cursor: pointer; }
+  button.go[disabled] { opacity: 0.45; cursor: not-allowed; }
+  .say { margin-top: 12px; font-size: 13px; min-height: 1.3em; }
+  .say.bad { color: var(--bad); }
+  .note { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line-soft);
+          color: var(--ink-faint); font-size: 11.5px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1 id="h"></h1>
+  <p class="sub" id="sub"></p>
+  <form id="f">
+    <label for="p" id="lab"></label>
+    <input type="password" id="p" inputmode="numeric" autocomplete="current-password"
+           autofocus>
+    <button class="go" type="submit" id="go"></button>
+  </form>
+  <div class="say" id="say"></div>
+  <p class="note" id="note"></p>
+</div>
+<script type="module">
+import { S } from "/static/strings.js";
+const $ = (s) => document.querySelector(s);
+$("#h").textContent = S.appName;
+$("#sub").textContent = S.unlockSub;
+$("#lab").textContent = S.unlockLabel;
+$("#go").textContent = S.unlockGo;
+$("#note").textContent = S.unlockNote;
+document.title = S.appName;
+
+$("#f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const say = $("#say");
+  say.className = "say";
+  say.textContent = S.unlockChecking;
+  $("#go").disabled = true;
+  try {
+    const r = await fetch("/api/unlock", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ passcode: $("#p").value }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) {
+      say.textContent = S.unlockOk;
+      location.href = new URLSearchParams(location.search).get("next") || "/";
+      return;
+    }
+    say.className = "say bad";
+    say.textContent = j.wait ? S.unlockWait(j.wait) : S.unlockWrong;
+  } catch {
+    say.className = "say bad";
+    say.textContent = S.failed;
+  }
+  $("#go").disabled = false;
+  $("#p").select();
+});
+</script>
+</body>
+</html>

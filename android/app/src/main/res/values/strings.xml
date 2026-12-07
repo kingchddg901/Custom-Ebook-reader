@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Book reader</string>
+    <string name="pick_folder">Choose the folder your books are in</string>
+    <string name="pick_again">Choose a different folder</string>
+    <string name="no_folder">No folder chosen yet.</string>
+    <string name="no_catalogue">That folder has no catalogue.json in it. Run tools/export_catalogue.py and copy the file in beside the books.</string>
+    <string name="reading_folder">Reading %1$s</string>
+</resources>
