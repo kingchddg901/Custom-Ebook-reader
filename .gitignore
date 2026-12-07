@@ -21,6 +21,21 @@
 # read. Nothing reads them by name: they are arguments to tools/import_books.py.
 data/import-*.json
 
+# The working scripts behind the binding art: one-off probes, per-series checkers,
+# compositors written to answer one question and kept because the question came
+# back. They live here so they survive -- they were in a temporary folder a
+# cleanup would have taken -- and they are ignored because they are not part of
+# the software. Most are specific to one shelf, most name local paths, and the
+# general parts of them are already in tools/ and written up in
+# MAKING-BINDINGS.md.
+#
+# This rule is load-bearing beyond keeping them untracked: the tests that sweep
+# the tree for user names, download sites and stray control characters read their
+# skip list OUT OF THIS FILE. Delete this line and those tests start walking
+# these scripts and go red, which is the correct behaviour -- an un-ignored
+# folder is a published folder.
+binding-scratch/
+
 # Reading state is the only irreplaceable data here and it lives outside the tree
 # too, under %LOCALAPPDATA%\BookReader: the database, the cover overrides, the
 # thumbnails, the generated config with its signing secret. None of it belongs in

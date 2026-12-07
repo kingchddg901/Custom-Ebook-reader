@@ -7609,6 +7609,35 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         with io.open(p, encoding="utf-8") as fh:
             return fh.read()
 
+    # Directories that are never part of what gets published, and so are not what
+    # the sweeps below are about.
+    BUILD_DIRS = {".git", "__pycache__", ".pytest_cache", "build",
+                  ".venv", "venv", "node_modules"}
+
+    def skip_dirs(self):
+        """The build directories, plus every directory .gitignore excludes.
+
+        Derived rather than listed, and that coupling is the point. An ignored
+        folder is not published, so sweeping it for user names or download sites
+        would report faults in files no stranger can see -- `binding-scratch/`
+        holds three dozen local working scripts and nearly all of them name a
+        home directory. But the moment such a folder stops being ignored it IS
+        published, and then it must be swept. Reading the skip list out of
+        .gitignore makes that happen by itself: remove the rule and these tests
+        start walking the folder and fail.
+
+        Only plain directory rules count. A pattern with a wildcard or a negation
+        is about files, and treating `*.png` as a directory name would silently
+        widen this into an exemption nobody wrote.
+        """
+        out = set(self.BUILD_DIRS)
+        for line in self.read(".gitignore").splitlines():
+            line = line.split("#", 1)[0].strip()
+            if (line.endswith("/") and "*" not in line and "!" not in line
+                    and "/" not in line[:-1]):
+                out.add(line[:-1])
+        return out
+
     def test_the_readme_table_names_exactly_the_faces_a_book_carries(self):
         from reader import surfaces
         said = set(re.findall(r"bookreader/([a-z]+)\.webp", self.read("README.md")))
@@ -7784,8 +7813,7 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         """
         allowed = {"you", "user", "username", "%USERPROFILE%", "USERPROFILE"}
         pat = re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+([^\\/<>\"'\s]+)")
-        skip_dirs = {".git", "__pycache__", ".pytest_cache", "build",
-                     ".venv", "venv", "node_modules"}
+        skip_dirs = self.skip_dirs()
         texty = (".py", ".md", ".kt", ".kts", ".js", ".css", ".html", ".txt",
                  ".json", ".csv", ".toml", ".cmd", ".xml", ".pro")
         found = []
@@ -7851,8 +7879,7 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         """
         pat = re.compile(r"\b[A-Za-z0-9][A-Za-z0-9-]{2,}"
                          r"\.(?:com|org|net|sk|io|co|info|me|ru|to|cc|se|is)\b")
-        skip_dirs = {".git", "__pycache__", ".pytest_cache", "build",
-                     ".venv", "venv", "node_modules"}
+        skip_dirs = self.skip_dirs()
         texty = (".py", ".md", ".kt", ".kts", ".js", ".css", ".html", ".txt",
                  ".csv", ".toml", ".cmd", ".xml")
         seen, where = set(), {}
@@ -8041,8 +8068,7 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         vertical tab did not, and only injecting all three found it. Name the
         three that are allowed instead of describing a numeric band.
         """
-        skip_dirs = {".git", "__pycache__", ".pytest_cache", "build",
-                     ".venv", "venv", "node_modules"}
+        skip_dirs = self.skip_dirs()
         texty = (".py", ".md", ".kt", ".kts", ".js", ".css", ".html", ".txt",
                  ".csv", ".toml", ".cmd", ".xml", ".json")
         bad, looked = [], 0
@@ -8068,6 +8094,32 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         self.assertEqual([], bad, "control characters, almost certainly a "
                                   "backslash escape that was taken literally: %s"
                                   % bad)
+
+    def test_a_working_folder_kept_here_is_kept_out_of_the_repository(self):
+        """`binding-scratch/` holds the working scripts behind the binding art --
+        three dozen probes, per-series checkers and compositors. They live in the
+        tree so they survive, having previously been in a temporary folder a
+        cleanup would have taken, and they are ignored because they are not the
+        software: most are specific to one shelf and nearly all name a home
+        directory.
+
+        Two things have to be true together, which is why this is one test. The
+        folder must be ignored, so it is never committed or exported. And the
+        sweeps must be skipping it *because* it is ignored, not by coincidence --
+        `skip_dirs()` reads .gitignore, so deleting the rule makes those sweeps
+        walk it and go red. Ablated: with the rule removed they fail; with a
+        wildcard directory rule added they stay green, because a pattern is not
+        a directory name.
+        """
+        for name in ("binding-scratch",):
+            if not os.path.isdir(os.path.join(self.root, name)):
+                continue
+            self.assertIn(name + "/", self.read(".gitignore").splitlines(),
+                          "%s/ is in the tree but not ignored, so it would be "
+                          "committed and published" % name)
+            self.assertIn(name, self.skip_dirs(),
+                          "%s is ignored but the sweeps are not deriving that "
+                          "from .gitignore" % name)
 
     def test_the_import_receipts_cannot_be_committed_again(self):
         """Each one records a `src` per book: an absolute local path, often with
