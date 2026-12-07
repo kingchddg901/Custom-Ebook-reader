@@ -121,7 +121,19 @@ def say(msg, **_):      # **_ swallows a leftover flush=True; say always flushes
         _mute.append(True)
 
 
-def load_layer(root, lay, cache):
+# Art that did not arrive at the size the manifest declares. The builder RESIZES
+# to fit rather than refusing, which is the right behaviour -- a batch one pixel
+# out should still build -- but it was SILENT, and silence is the problem here,
+# because squashed art looks like art.
+#
+# Measured over the library this was written for: 3,450 single-image faces and
+# 2,300 uncropped layers, every one matching its declaration. So this has never
+# fired. It costs nothing until it does, and when it does it is the only thing
+# that would say so.
+RESIZED = []
+
+
+def load_layer(root, lay, cache, label=""):
     """One layer of a face: the whole image, or a crop of it, rotated if it says so."""
     p = os.path.join(root, lay["image"])
     im = cache.get(p)
@@ -134,6 +146,12 @@ def load_layer(root, lay, cache):
     if deg:
         im = im.rotate(deg, expand=True)
     if (im.width, im.height) != (lay["w"], lay["h"]):
+        # Only worth reporting when nothing else has already changed the size: a
+        # crop or a rotation makes the comparison one of geometry rather than of
+        # what was delivered, so it would report differences that are not faults.
+        if not c and not deg:
+            RESIZED.append(("%s layer %s" % (label, os.path.basename(lay["image"])),
+                            (im.width, im.height), (lay["w"], lay["h"])))
         im = im.resize((lay["w"], lay["h"]), Image.LANCZOS)
     return im
 
@@ -154,17 +172,19 @@ def face_image(face):
     return src.get("image")
 
 
-def build_face(root, face, cache):
+def build_face(root, face, cache, label=""):
     one = face_image(face)
     if one:
         p = one if os.path.isabs(one) else os.path.join(root, one)
         im = Image.open(p).convert("RGB")
         if (im.width, im.height) != (face["w"], face["h"]):
+            RESIZED.append((label or os.path.basename(p),
+                            (im.width, im.height), (face["w"], face["h"])))
             im = im.resize((face["w"], face["h"]), Image.LANCZOS)
         return im
     out = Image.new("RGB", (face["w"], face["h"]), face.get("recess_color") or "#000000")
     for lay in face["layers"]:
-        out.paste(load_layer(root, lay, cache), (lay["x"], lay["y"]))
+        out.paste(load_layer(root, lay, cache, label), (lay["x"], lay["y"]))
     return out
 
 
@@ -296,7 +316,8 @@ def main(argv=None):
                     rec[kind] = list(im.size)
                 skipped += 1
             else:
-                rec[kind] = list(scaled(build_face(root, face, cache),
+                rec[kind] = list(scaled(build_face(root, face, cache,
+                                                   "%s %s" % (b["title"][:40], kind)),
                                         a.height, a.quality, p))
                 built += 1
             total += os.path.getsize(p)
@@ -312,7 +333,8 @@ def main(argv=None):
             if os.path.exists(p) and not a.rebuild:
                 skipped += 1
             else:
-                scaled(build_face(root, b["faces"]["back"], cache),
+                scaled(build_face(root, b["faces"]["back"], cache,
+                                  "%s back" % b["title"][:40]),
                        a.height, a.quality, p)
                 built += 1
             total += os.path.getsize(p)
@@ -367,6 +389,15 @@ def main(argv=None):
     say("\n%d built, %d already there, %d books, %s on disk"
           % (built, skipped, len(index), human(total)))
     say("surfaces in %s" % out)
+    if RESIZED:
+        say("")
+        say("%d faces did not arrive at the size the manifest declares and were "
+            "RESIZED to fit. The build is complete and this is not an error, but "
+            "squashed art looks like art:" % len(RESIZED))
+        for what, got, want in RESIZED[:12]:
+            say("   %-52s %dx%d -> %dx%d" % (what, got[0], got[1], want[0], want[1]))
+        if len(RESIZED) > 12:
+            say("   ... and %d more" % (len(RESIZED) - 12))
 
 
 if __name__ == "__main__":

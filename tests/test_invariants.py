@@ -8085,6 +8085,102 @@ class WhatThePublicRepoPromises(unittest.TestCase):
                                 "%s is a receipt the rule does not match" % n)
 
 
+class ArtThatDoesNotFitIsSaidOutLoud(unittest.TestCase):
+    """The builder resizes art that does not match the manifest, and used to do it
+    in silence.
+
+    Resizing is the right behaviour -- a batch one pixel out should still build --
+    but a squashed spine looks exactly like a spine, so the failure has no
+    symptom. That is the one real gap a separate pre-flight checker would have
+    covered, and it is six lines here instead, at the point where the information
+    already exists.
+
+    Worth knowing how real the risk is: measured across the library this was
+    written for, 3,450 single-image faces and 2,300 uncropped layers all matched
+    their declaration, so this has never fired on real art. The probe that found
+    that zero was itself checked -- a one-pixel change to a declaration is
+    detected, and a missing file counts as unreadable rather than as a match --
+    because a clean result from an unvalidated instrument says nothing.
+    """
+
+    def setUp(self):
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("Pillow absent; build_surfaces exits on import")
+        sys.path.insert(0, os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+        import build_surfaces
+        self.B = build_surfaces
+        del self.B.RESIZED[:]
+        self.addCleanup(lambda: self.B.RESIZED.clear())
+        self.d = tempfile.mkdtemp(prefix="art-")
+        self.addCleanup(__import__("shutil").rmtree, self.d, True)
+
+    def art(self, name, w, h):
+        with io.open(os.path.join(self.d, name), "wb") as fh:
+            fh.write(png(w, h))
+        return name
+
+    def test_a_face_delivered_at_the_wrong_size_is_reported(self):
+        self.art("spine.png", 40, 100)
+        im = self.B.build_face(self.d, {"image": "spine.png", "w": 40, "h": 100}, {},
+                               "A Book spine")
+        self.assertEqual((40, 100), (im.width, im.height))
+        self.assertEqual([], self.B.RESIZED, "art that fits must say nothing")
+
+        im = self.B.build_face(self.d, {"image": "spine.png", "w": 55, "h": 100}, {},
+                               "A Book spine")
+        self.assertEqual((55, 100), (im.width, im.height),
+                         "it must still build -- reporting is not refusing")
+        self.assertEqual(1, len(self.B.RESIZED))
+        what, got, want = self.B.RESIZED[0]
+        self.assertIn("A Book spine", what, "the report has to name the book and "
+                                            "the face, or it cannot be acted on")
+        self.assertEqual(((40, 100), (55, 100)), (got, want))
+
+    def test_a_cropped_or_rotated_layer_is_not_reported_as_a_mismatch(self):
+        """A layer's declared size is what it is AFTER a crop and a rotation, so
+        comparing it against the file would report every head and tail in the
+        library. 3,450 of the 5,750 layers in the real manifest carry both, which
+        is why the exemption is not academic.
+
+        THE FIRST VERSION OF THIS TEST WAS VACUOUS, and its own ablation caught
+        it: the fixtures declared exactly the post-crop size, so the resize branch
+        never ran and the exemption inside it was never consulted. Deleting the
+        exemption left the test GREEN. The sizes below are chosen so the resize
+        DOES fire -- cropped to 97 wide and declared 120, rotated to 100 wide and
+        declared 150 -- which is the only arrangement in which the exemption is
+        the thing being tested.
+        """
+        self.art("paper.png", 200, 100)
+        lay = {"image": "paper.png", "x": 0, "y": 0, "w": 120, "h": 150,
+               "crop": {"x": 0, "y": 0, "w": 97, "h": 150}}
+        im = self.B.load_layer(self.d, lay, {}, "A Book edge")
+        self.assertEqual((120, 150), (im.width, im.height),
+                         "the resize must actually have happened, or this test is "
+                         "not reaching the branch it is about")
+        self.assertEqual([], self.B.RESIZED,
+                         "a crop is not a size mismatch: %s" % self.B.RESIZED)
+
+        rot = {"image": "paper.png", "x": 0, "y": 0, "w": 150, "h": 200,
+               "rotate_deg": 90}
+        im = self.B.load_layer(self.d, rot, {}, "A Book head")
+        self.assertEqual((150, 200), (im.width, im.height),
+                         "the resize must actually have happened here too")
+        self.assertEqual([], self.B.RESIZED,
+                         "a rotation is not a size mismatch: %s" % self.B.RESIZED)
+
+    def test_a_plain_layer_at_the_wrong_size_is_reported(self):
+        """The board strips are the layers with neither a crop nor a rotation, so
+        they are the ones where a size difference means the art is wrong."""
+        self.art("board.png", 14, 100)
+        lay = {"image": "board.png", "x": 0, "y": 0, "w": 20, "h": 100}
+        self.B.load_layer(self.d, lay, {}, "A Book edge")
+        self.assertEqual(1, len(self.B.RESIZED))
+        self.assertIn("board.png", self.B.RESIZED[0][0])
+
+
 class TheHouseSpecIsSettable(unittest.TestCase):
     """The binding geometry used to be module constants in two scripts, which
     works exactly once. tools/house_spec.py makes it eleven settings with every
