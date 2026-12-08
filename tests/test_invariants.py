@@ -7779,6 +7779,11 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         self.assertEqual(int(said.group(1)), len(found),
                          "NOTICE.md says %s pictures, %d are here: %s"
                          % (said.group(1), len(found), sorted(found)))
+        self.assertIn("CC0-1.0", notice,
+                      "the pictures are dedicated under CC0 and the SPDX "
+                      "identifier is how a tool finds that out")
+        self.assertIn("creativecommons.org/publicdomain/zero/1.0", notice,
+                      "a dedication with no pointer to its terms is a gesture")
         self.assertIn("Gemini", notice,
                       "the notice has stopped saying how the pictures were made, "
                       "which is the only thing about them that needed saying")
@@ -7792,9 +7797,12 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         for ext in ("*.png", "*.webp", "*.jpg", "*.jpeg", "*.gif"):
             self.assertIn(ext, lines, "%s is no longer ignored, so a picture can "
                                       "now arrive without anyone deciding to add it" % ext)
-        self.assertEqual(["!fonts/*"], [l for l in lines if l.startswith("!")],
-                         "the only exception to the image rules should be fonts/; "
-                         "another one means pictures can land somewhere undescribed")
+        self.assertEqual(sorted(["!fonts/*", "!example/*.epub"]),
+                         sorted(l for l in lines if l.startswith("!")),
+                         "the un-ignoring lines in .gitignore have changed. There "
+                         "are exactly two and each was a decision: the fonts, and "
+                         "one public-domain example book. A third means something "
+                         "arrived in the tree without anyone choosing it.")
 
     def test_nothing_here_names_whoever_wrote_it(self):
         """A home-directory path is a user name, and a user name in a public
@@ -7853,6 +7861,10 @@ class WhatThePublicRepoPromises(unittest.TestCase):
     DOMAINS = {
         "wikipedia.org", "idpf.org", "purl.org", "daisy.org", "sil.org",
         "openlibrary.org", "isfdb.org", "fandom.com", "baen.com",
+        # Where the pictures' CC0 dedication points. Added because this check
+        # caught it on the commit that made the dedication, which is the whole
+        # behaviour the allowlist is for.
+        "creativecommons.org",
         "1632magazine.com", "penguinrandomhouse.com", "google.com",
         "java.io", "java.net", "android.net", "android.com",
         "androidplatform.net",
@@ -8159,6 +8171,74 @@ class WhatThePublicRepoPromises(unittest.TestCase):
             self.assertIn(header, doc,
                           "data/%s begins %r and GETTING-STARTED.md does not "
                           "show that header" % (name, header))
+
+    def test_the_example_book_is_only_a_public_domain_book(self):
+        """One book is in the tree on purpose, against a rule in .gitignore that
+        says in capitals that books never are. So it has to stay exactly what it
+        was admitted as: public-domain prose and the markup to read it.
+
+        The edition it came from is a free one, and stripping it was surgical --
+        the promotional pages, the logo images and two stray .DS_Store files, all
+        of which were confined to four documents while the 30 prose documents
+        mentioned none of it. What was deliberately KEPT is the attribution:
+        removing the credit while keeping somebody's typesetting would be worse
+        than leaving their logos in.
+
+        Each check here is a way it could stop being publishable: art creeping
+        back in, the branding returning, or it quietly growing into a library.
+        """
+        import zipfile
+        d = os.path.join(self.root, "example")
+        if not os.path.isdir(d):
+            self.skipTest("no example/ in this copy")
+        books = sorted(f for f in os.listdir(d) if f.endswith(".epub"))
+        self.assertEqual(1, len(books),
+                         "example/ is for ONE book; %s is a library" % books)
+        p = os.path.join(d, books[0])
+        size = os.path.getsize(p)
+        self.assertLess(size, 400 * 1024,
+                        "the example book is %d KB. It was admitted at 192 KB of "
+                        "prose and markup; this much means art or another edition "
+                        "has come back." % (size // 1024))
+
+        with zipfile.ZipFile(p) as z:
+            names = z.namelist()
+            self.assertEqual("mimetype", names[0])
+            self.assertEqual(zipfile.ZIP_STORED, z.getinfo("mimetype").compress_type,
+                             "mimetype must be first and stored, or it is not an epub")
+            art = [n for n in names
+                   if n.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif"))]
+            self.assertEqual([], art,
+                             "the example ships no pictures, so the binding tools "
+                             "are something a reader runs: %s" % art)
+            self.assertEqual([], [n for n in names if n.startswith("bookreader/")],
+                             "no embedded binding faces")
+            self.assertEqual([], [n for n in names if n.endswith(".DS_Store")])
+            text = "".join(z.read(n).decode("utf-8", "replace")
+                           for n in names if n.endswith((".xml", ".opf", ".ncx",
+                                                         ".html", ".xhtml")))
+            self.assertNotIn("logo-feedbooks", text,
+                             "a logo reference is back in the markup")
+            self.assertIn("public domain", text.lower(),
+                          "the title page states why this book may be here; "
+                          "without it somebody has to take that on trust")
+
+        from reader import epub as epubmod
+        e = epubmod.open_epub(p)
+        entries, _flag = e.chapters()
+        self.assertEqual("White Fang", (e.meta.get("title") or "").strip())
+        self.assertEqual(["Jack London"], e.authors)
+        self.assertGreaterEqual(len(entries), 25,
+                                "the chapter menu is why this book is a good "
+                                "example -- five parts and twenty-five chapters, "
+                                "two levels deep; %d entries is not that"
+                                % len(entries))
+        self.assertTrue(any(c["depth"] > 0 for c in entries),
+                        "the nesting is the part a synthetic fixture cannot show")
+        outside = [c["name"] for c in entries if c["name"] not in e.spine]
+        self.assertEqual([], outside,
+                         "a menu entry points at a document the strip removed: %s"
+                         % outside)
 
     def test_a_working_folder_kept_here_is_kept_out_of_the_repository(self):
         """`binding-scratch/` holds the working scripts behind the binding art --

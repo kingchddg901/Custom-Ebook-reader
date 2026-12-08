@@ -5,6 +5,17 @@ never seen, on a machine with no state: a fresh database, a fresh config, three
 books in two series. It works with **one line of configuration changed**. This
 document is the handful of things that run worked out that nothing told it.
 
+## There is a book in here to try it on
+
+`example/White Fang - Jack London.epub` — Jack London, 1906, public domain.
+Copy it into a folder, point the reader at that folder, and you have a working
+library in about a minute. It is a good first book on purpose: five parts and
+twenty-five chapters, so the chapter menu has something real to show.
+
+It ships with no cover and no binding art, which is deliberate — the art tools
+are then something you run rather than something already done. See `NOTICE.md`
+for where the text came from and what was stripped out of it.
+
 ## The short version
 
 ```

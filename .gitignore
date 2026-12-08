@@ -11,6 +11,19 @@
 *.mobi
 *.pdf
 
+# ONE exception, made deliberately and worth stating rather than just allowing.
+# example/ holds a single public-domain book -- Jack London's White Fang, 1906,
+# from Project Gutenberg via a Feedbooks edition -- so that this reader can be
+# tried without first going and finding an epub. It is 192 KB: the prose and the
+# markup, with the edition's promotional pages, logos and build cruft removed,
+# and with its attribution kept. No cover and no binding faces, so the art tools
+# are something a reader runs rather than something already done.
+#
+# The rule above still refuses every other book, which is the point: this one is
+# in because somebody decided it, and a test asserts there are exactly two
+# un-ignoring lines in this file so a third cannot arrive quietly.
+!example/*.epub
+
 # Import receipts name where a book came from. reader/intake.py writes one per
 # batch, recording a `src` for every volume: the absolute path it was staged from,
 # which is a local path under a real user's name and often carries the download
