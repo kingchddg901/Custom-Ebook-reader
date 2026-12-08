@@ -148,6 +148,25 @@ Every one of those lines is a thing you can ignore. None of them stopped the
 reader from finding the books, detecting five chapters in each, serving them, or
 drawing a shelf.
 
+## Before you import anything
+
+```
+python tools/find_duplicates.py --candidates D:/new-books
+```
+
+It compares by TEXT, not by title, and reports four buckets: already on the
+shelf, holds books you already have, partial overlap, and no meaningful
+overlap. Run it before an import and you will not acquire a book twice.
+
+The second bucket is the one worth the trouble. Run against 102 converted
+books, matching on title and author said ten omnibuses were new and called an
+eleventh a duplicate of a single novel when it held two; the content check
+found that **none of the 102 were new** and that those eleven held 27 novels
+already on the shelf, at 87 to 100 percent. An omnibus scores LOW on any
+similarity measure, because it is three times the length of any one novel in
+it, so similarity misses exactly the case worth catching. `--self` asks the
+same question of the library about itself.
+
 ## Covers
 
 Books with no usable cover draw as a lettered tile — that is what `covers: tile

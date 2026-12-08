@@ -8457,6 +8457,261 @@ class ArtThatDoesNotFitIsSaidOutLoud(unittest.TestCase):
         self.assertIn("board.png", self.B.RESIZED[0][0])
 
 
+class FindingBooksYouAlreadyHave(unittest.TestCase):
+    """tools/find_duplicates.py compares books by their text, because comparing
+    them by title is wrong in both directions.
+
+    Run against 102 converted books it found that NONE were new: 91 were the
+    same book already shelved, and 11 were omnibuses holding 27 novels that were
+    all already there. A title comparison on the same input called ten of those
+    omnibuses "new" and one a duplicate of a single novel when it held two.
+
+    These are the controls that run made, kept as tests, because a verdict from
+    an unchecked instrument is worth nothing: a book against itself must score
+    1.0, two unrelated books must score about 0, and -- the one that justifies
+    the whole design -- an omnibus must be caught by CONTAINMENT and missed by
+    SIMILARITY.
+    """
+
+    def tool(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sys.path.insert(0, os.path.join(root, "tools"))
+        import find_duplicates
+        return find_duplicates
+
+    def hand_rolled(self, text):
+        """epub_bytes writes filler prose; these tests need chosen words, so the
+        document is built here with the same shape it uses."""
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("mimetype", "application/epub+zip",
+                       compress_type=zipfile.ZIP_STORED)
+            z.writestr("META-INF/container.xml",
+                       '<?xml version="1.0"?><container version="1.0" '
+                       'xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                       '<rootfiles><rootfile full-path="OEBPS/c.opf" '
+                       'media-type="application/oebps-package+xml"/>'
+                       '</rootfiles></container>')
+            z.writestr("OEBPS/c.opf",
+                       '<?xml version="1.0"?><package xmlns='
+                       '"http://www.idpf.org/2007/opf" version="2.0" '
+                       'unique-identifier="i"><metadata xmlns:dc='
+                       '"http://purl.org/dc/elements/1.1/">'
+                       '<dc:title>T</dc:title><dc:identifier id="i">u</dc:identifier>'
+                       '</metadata><manifest><item id="a" href="a.xhtml" '
+                       'media-type="application/xhtml+xml"/></manifest>'
+                       '<spine><itemref idref="a"/></spine></package>')
+            z.writestr("OEBPS/a.xhtml",
+                       "<html><body><p>%s</p></body></html>" % text)
+        return buf.getvalue()
+
+    def words(self, seed, n):
+        """Deterministic nonsense with no repeats, so shingles are unique.
+
+        LETTERS ONLY, and that is not cosmetic. The tool tokenises with
+        [a-z']+, so a word like "alpha0007" is read as "alpha" -- the first
+        version of this fixture numbered its words and produced four hundred
+        copies of one token, which collapsed to a single shingle and failed the
+        self-match test. The fixture was wrong, not the tool.
+        """
+        def letters(i):
+            out = ""
+            while True:
+                out = chr(ord("a") + i % 26) + out
+                i //= 26
+                if not i:
+                    return out
+        return " ".join("%s%s" % (seed, letters(i)) for i in range(n))
+
+    def sketch_of(self, text):
+        fd = self.tool()
+        d = tempfile.mkdtemp(prefix="dup-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        p = os.path.join(d, "b.epub")
+        with io.open(p, "wb") as fh:
+            fh.write(self.hand_rolled(text))
+        # rate 1 keeps every shingle, so these tests measure the comparison and
+        # not the sampler's luck on a few hundred words.
+        return fd.sketch(p, 8, 1)[0]
+
+    def test_a_book_against_itself_is_everything(self):
+        s = self.sketch_of(self.words("alpha", 400))
+        self.assertGreater(len(s), 300)
+        self.assertEqual(1.0, len(s & s) / len(s))
+
+    def test_two_unrelated_books_share_nothing(self):
+        a = self.sketch_of(self.words("alpha", 400))
+        b = self.sketch_of(self.words("bravo", 400))
+        self.assertEqual(0, len(a & b),
+                         "two texts with no words in common must share no "
+                         "shingles; if they do, the hashing is broken")
+
+    def test_an_omnibus_is_found_by_containment_and_missed_by_similarity(self):
+        """The test that justifies the design.
+
+        Three novels bound together. Each is wholly inside the collection, so
+        L-in-C is ~1.0 and the omnibus is caught. But the collection is three
+        times the length of any one of them, so SIMILARITY -- the overlap over
+        the union, which is what a naive duplicate finder computes -- is about a
+        third, far below any threshold anybody would set. Reporting only
+        similarity would have let every omnibus through.
+        """
+        one = self.words("alpha", 400)
+        two = self.words("bravo", 400)
+        three = self.words("gamma", 400)
+        a, b, c = (self.sketch_of(t) for t in (one, two, three))
+        omni = self.sketch_of(" ".join((one, two, three)))
+
+        for name, part in (("one", a), ("two", b), ("three", c)):
+            containment = len(part & omni) / len(part)
+            self.assertGreater(containment, 0.95,
+                               "%s should be almost wholly inside the omnibus, "
+                               "got %.2f" % (name, containment))
+            jaccard = len(part & omni) / len(part | omni)
+            self.assertLess(jaccard, 0.5,
+                            "%s against the omnibus should look UNLIKE it by "
+                            "similarity -- that is the whole point -- got %.2f"
+                            % (name, jaccard))
+
+    def test_the_tool_itself_files_an_omnibus_as_holding_what_you_have(self):
+        """The test above proves containment has the property. This proves the
+        TOOL decides on it.
+
+        Without this, swapping the classifier to similarity would leave every
+        test green while the tool quietly reported the omnibus as new -- which
+        is the exact failure it exists to prevent, and the one a title
+        comparison already makes.
+        """
+        fd = self.tool()
+        lib = tempfile.mkdtemp(prefix="duplib-")
+        cand = tempfile.mkdtemp(prefix="dupcand-")
+        out = tempfile.mkdtemp(prefix="dupout-")
+        for d in (lib, cand, out):
+            self.addCleanup(__import__("shutil").rmtree, d, True)
+
+        parts = [self.words(s, 700) for s in ("alpha", "bravo", "gamma")]
+        for i, t in enumerate(parts, 1):
+            with io.open(os.path.join(lib, "novel%d.epub" % i), "wb") as fh:
+                fh.write(self.hand_rolled(t))
+        with io.open(os.path.join(cand, "omnibus.epub"), "wb") as fh:
+            fh.write(self.hand_rolled(" ".join(parts)))
+        with io.open(os.path.join(cand, "brand-new.epub"), "wb") as fh:
+            fh.write(self.hand_rolled(self.words("delta", 700)))
+
+        j = os.path.join(out, "v.json")
+        buf, old = io.StringIO(), sys.stdout
+        sys.stdout = buf
+        try:
+            fd.main(["--library", lib, "--candidates", cand, "--json", j,
+                     "--rate", "1", "--quiet"])
+        finally:
+            sys.stdout = old
+        with io.open(j, encoding="utf-8") as fh:
+            v = json.load(fh)["verdict"]
+
+        self.assertEqual(["omnibus.epub"], v["holds"],
+                         "the omnibus must be filed as holding books already "
+                         "shelved, got holds=%s new=%s" % (v["holds"], v["new"]))
+        self.assertEqual(["brand-new.epub"], v["new"],
+                         "the unrelated book must be the only new one, got %s"
+                         % v["new"])
+        self.assertEqual([], v["held"])
+        self.assertEqual([], v["partial"])
+
+    def test_a_reflowed_copy_still_matches(self):
+        """The reason for shingles rather than a hash of the text. A copy with
+        different whitespace, casing and markup shares no bytes with the
+        original and must still be recognised."""
+        text = self.words("delta", 400)
+        a = self.sketch_of(text)
+        b = self.sketch_of("<i>" + text.upper().replace(" ", "\n  ") + "</i>")
+        self.assertGreater(len(a & b) / len(a), 0.95,
+                           "a reflowed, re-cased copy must still match")
+
+    def test_a_book_with_almost_no_text_is_not_judged(self):
+        """A 637-word file was found in the real library this way: 484 KB on
+        disk, one document, almost all of it cover art. A handful of shingles
+        matches or misses by luck, so such a book is REPORTED rather than
+        scored -- calling it "genuinely new" on that evidence would be a
+        guess wearing a verdict's clothes.
+
+        Checked through the tool and not on the constant. The first version of
+        this test asserted only that THIN was greater than ten and that a tiny
+        sketch fell under it, which is a statement about arithmetic: deleting
+        the floor from the tool left it green. Its own ablation caught that.
+        """
+        fd = self.tool()
+        lib = tempfile.mkdtemp(prefix="duplib-")
+        cand = tempfile.mkdtemp(prefix="dupcand-")
+        out = tempfile.mkdtemp(prefix="dupout-")
+        for d in (lib, cand, out):
+            self.addCleanup(__import__("shutil").rmtree, d, True)
+
+        with io.open(os.path.join(lib, "novel.epub"), "wb") as fh:
+            fh.write(self.hand_rolled(self.words("alpha", 700)))
+        with io.open(os.path.join(cand, "stub.epub"), "wb") as fh:
+            fh.write(self.hand_rolled(self.words("echo", 12)))
+
+        j = os.path.join(out, "v.json")
+        buf, old = io.StringIO(), sys.stdout
+        sys.stdout = buf
+        try:
+            fd.main(["--library", lib, "--candidates", cand, "--json", j,
+                     "--rate", "1", "--quiet"])
+        finally:
+            sys.stdout = old
+        with io.open(j, encoding="utf-8") as fh:
+            v = json.load(fh)["verdict"]
+
+        self.assertEqual([], v["new"],
+                         "a twelve-word file must not be called new; there is "
+                         "not enough of it to tell")
+        self.assertEqual([], v["held"])
+        self.assertTrue(any(t[0] == "stub.epub" for t in v["thin"]),
+                        "it must be reported as too little text to judge: %s"
+                        % v["thin"])
+
+    def test_it_refuses_to_write_its_verdict_into_the_library(self):
+        fd = self.tool()
+        d = tempfile.mkdtemp(prefix="duplib-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        with io.open(os.path.join(d, "a.epub"), "wb") as fh:
+            fh.write(self.hand_rolled(self.words("alpha", 300)))
+        with self.assertRaises(SystemExit) as caught:
+            fd.main(["--self", "--library", d, "--quiet",
+                     "--json", os.path.join(d, "v.json")])
+        self.assertIn("refusing to write inside the library",
+                      str(caught.exception))
+
+    def test_an_excluded_book_is_never_opened(self):
+        """Same rule as the spec builder, and for the same reason: a tool that
+        walks a library opens every file in it unless told not to."""
+        fd = self.tool()
+        d = tempfile.mkdtemp(prefix="duplib-")
+        out = tempfile.mkdtemp(prefix="dupout-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        self.addCleanup(__import__("shutil").rmtree, out, True)
+        with io.open(os.path.join(d, "real.epub"), "wb") as fh:
+            fh.write(self.hand_rolled(self.words("alpha", 300)))
+        with io.open(os.path.join(d, "forbidden.epub"), "wb") as fh:
+            fh.write(b"not a zip, and opening it is the failure")
+        j = os.path.join(out, "v.json")
+
+        buf, old = io.StringIO(), sys.stdout
+        sys.stdout = buf
+        try:
+            fd.main(["--self", "--library", d, "--json", j, "--quiet",
+                     "--exclude", "forbidden.epub"])
+        finally:
+            sys.stdout = old
+        with io.open(j, encoding="utf-8") as fh:
+            got = json.load(fh)
+        self.assertEqual([], got["verdict"]["unreadable"],
+                         "the excluded book was opened: %s"
+                         % got["verdict"]["unreadable"])
+
+
 class TheHouseSpecIsSettable(unittest.TestCase):
     """The binding geometry used to be module constants in two scripts, which
     works exactly once. tools/house_spec.py makes it eleven settings with every
