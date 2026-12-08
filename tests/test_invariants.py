@@ -8636,6 +8636,15 @@ class FindingBooksYouAlreadyHave(unittest.TestCase):
         scored -- calling it "genuinely new" on that evidence would be a
         guess wearing a verdict's clothes.
 
+        SHORT IS NOT BROKEN, which is why the tool reports rather than judges.
+        That file was taken for a stub on the strength of its word count, and it
+        is nothing of the kind: it opens "Ironholgs, enter this in my journal",
+        ends "signing off", and describes itself in its own second line as a
+        journal entry set between chapters two and three of another novel. A
+        complete companion piece, and the shelf holds others -- short stories,
+        a handbook, a final report. A length is a measurement; whether a work is
+        finished is not something a length can tell you.
+
         Checked through the tool and not on the constant. The first version of
         this test asserted only that THIN was greater than ten and that a tiny
         sketch fell under it, which is a statement about arithmetic: deleting
