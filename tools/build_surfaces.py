@@ -172,6 +172,46 @@ def face_image(face):
     return src.get("image")
 
 
+def sources_of(face):
+    """Every picture a face is cut from: one image, or all of its layers."""
+    one = face_image(face)
+    return [one] if one else [lay["image"] for lay in face["layers"]]
+
+
+def stale(out_path, root, rels, rebuild):
+    """Does this face need building?
+
+    "Already there" used to mean "leave it alone", and that is wrong the moment
+    somebody REPLACES a picture. Measured before it was changed: rebuild a face
+    after overwriting its source with different art under the same filename and
+    the builder reported "0 built, 6 already there" and left the old face on
+    disk, byte for byte. Silently -- the shelf would go on showing art that had
+    been replaced, and nothing anywhere would say so.
+
+    That matters now because the backs are being redone a series at a time, and
+    a back is shared: one stale file is a whole shelf still wearing last
+    month's cover. So a face is rebuilt when any picture it is cut from is
+    newer than it, which is what "incremental" was always supposed to mean.
+
+    A source that cannot be stat'd is left to fail loudly when it is opened,
+    rather than being guessed at here.
+    """
+    if rebuild or not os.path.exists(out_path):
+        return True
+    try:
+        made = os.path.getmtime(out_path)
+    except OSError:
+        return True
+    for rel in rels:
+        p = rel if os.path.isabs(rel) else os.path.join(root, rel)
+        try:
+            if os.path.getmtime(p) > made:
+                return True
+        except OSError:
+            pass
+    return False
+
+
 def build_face(root, face, cache, label=""):
     one = face_image(face)
     if one:
@@ -311,7 +351,7 @@ def main(argv=None):
         faces = tuple((k, b["faces"][MANIFEST_KEY[k]]) for k in KINDS)
         for kind, face in faces:
             p = os.path.join(out, kind, bid + ".webp")
-            if os.path.exists(p) and not a.rebuild:
+            if not stale(p, root, sources_of(face), a.rebuild):
                 with Image.open(p) as im:
                     rec[kind] = list(im.size)
                 skipped += 1
@@ -330,7 +370,7 @@ def main(argv=None):
         if name is None:
             name = backs[bsrc] = os.path.splitext(os.path.basename(bsrc))[0]
             p = os.path.join(out, "back", name + ".webp")
-            if os.path.exists(p) and not a.rebuild:
+            if not stale(p, root, sources_of(b["faces"]["back"]), a.rebuild):
                 skipped += 1
             else:
                 scaled(build_face(root, b["faces"]["back"], cache,

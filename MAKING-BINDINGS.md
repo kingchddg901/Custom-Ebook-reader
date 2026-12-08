@@ -361,6 +361,14 @@ tall and quality 84 — half the authored height, which is still over 1.4× what
 the object view draws. On the real library that is **6,035 files and 223.5 MB**,
 from 685 MB of PNG. `--height` and `--quality` override both.
 
+**Replacing art is incremental and safe.** A face is rebuilt when any picture
+it is cut from is newer than it, so dropping a new back into the manifest's
+folder and re-running rebuilds that back and nothing else. This was not always
+true: "already there" used to mean "leave it alone", so new art under an old
+filename was skipped in silence and the shelf kept showing what had been
+replaced. That matters most for backs, which are SHARED -- one stale file is a
+whole series still wearing the old cover.
+
 It also writes `surfaces.json`, which is what the shelf reads. Its `rev` is
 `1.<unix time>`, so **every build invalidates the browser cache by
 construction** — a hand-bumped revision was tried first and forgotten within the

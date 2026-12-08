@@ -106,9 +106,9 @@ refuses HUFF/CDIC compression by name rather than producing something broken.
 python -m unittest tests.test_invariants
 ```
 
-423 tests, standard-library `unittest`, no pytest. All 423 are collected whether or not
-a library is present; **400 of them run with no library on the machine at all, and
-nothing fails or errors** — 387 if Pillow is absent too. The rest skip through explicit
+425 tests, standard-library `unittest`, no pytest. All 425 are collected whether or not
+a library is present; **402 of them run with no library on the machine at all, and
+nothing fails or errors** — 389 if Pillow is absent too. The rest skip through explicit
 guards, and one class-level skip stands in for 23 tests at once, which is why the number
 printed on this machine is higher without any test having appeared or vanished. Each
 test is written so it can actually fail, and most carry a note saying what makes it red.

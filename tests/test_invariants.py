@@ -12,6 +12,7 @@ import re
 import struct
 import sys
 import tempfile
+import time
 import types
 import unittest
 import zipfile
@@ -8414,6 +8415,111 @@ class ArtThatDoesNotFitIsSaidOutLoud(unittest.TestCase):
         self.assertIn("A Book spine", what, "the report has to name the book and "
                                             "the face, or it cannot be acted on")
         self.assertEqual(((40, 100), (55, 100)), (got, want))
+
+    def test_replaced_art_is_rebuilt_rather_than_skipped(self):
+        """"Already there" used to mean "leave it alone", which is wrong the
+        moment a picture is REPLACED.
+
+        Measured before it was changed: overwrite a face's source with different
+        art under the same filename, rebuild, and the builder said "0 built, 6
+        already there" and left the old face on disk byte for byte. Silently.
+        The shelf would go on showing art that had been replaced and nothing
+        would say so.
+
+        It matters now because the backs are being redone a series at a time,
+        and a back is SHARED -- one stale file is a whole shelf still wearing
+        last month's cover.
+
+        Unit checks on the decision, and the end-to-end below proves the builder
+        asks it. Both, because testing the property while the tool ignores it is
+        a mistake this suite has already made twice.
+        """
+        d = tempfile.mkdtemp(prefix="stale-")
+        self.addCleanup(__import__("shutil").rmtree, d, True)
+        src = os.path.join(d, "a.png")
+        out = os.path.join(d, "a.webp")
+        with io.open(src, "wb") as fh:
+            fh.write(png(4, 4))
+
+        self.assertTrue(self.B.stale(out, d, ["a.png"], False),
+                        "a face that does not exist yet must be built")
+        with io.open(out, "wb") as fh:
+            fh.write(b"built")
+        os.utime(out, (time.time() + 10, time.time() + 10))
+        self.assertFalse(self.B.stale(out, d, ["a.png"], False),
+                         "a face newer than its source must be left alone")
+        self.assertTrue(self.B.stale(out, d, ["a.png"], True),
+                        "--rebuild must override everything")
+        os.utime(src, (time.time() + 60, time.time() + 60))
+        self.assertTrue(self.B.stale(out, d, ["a.png"], False),
+                        "a source newer than the face must rebuild it -- this is "
+                        "the case that was silently wrong")
+        self.assertFalse(self.B.stale(out, d, ["gone.png"], False),
+                         "a source that cannot be stat'd is left to fail loudly "
+                         "when it is opened, not guessed at here")
+
+    def test_the_builder_asks_before_skipping(self):
+        """End to end: replace one picture in a real pack and only that face
+        should be rebuilt."""
+        import shutil
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        pack = os.path.join(root, "example", "binding")
+        if not os.path.isfile(os.path.join(pack, "assembly.json")):
+            self.skipTest("no example binding pack in this copy")
+        d = tempfile.mkdtemp(prefix="stalepack-")
+        box = tempfile.mkdtemp(prefix="stalebox-")
+        for x in (d, box):
+            self.addCleanup(__import__("shutil").rmtree, x, True)
+        work = os.path.join(d, "binding")
+        shutil.copytree(pack, work)
+        man = os.path.join(work, "assembly.json")
+
+        old_local = os.environ.get("LOCALAPPDATA")
+        os.environ["LOCALAPPDATA"] = box
+        self.addCleanup(lambda: os.environ.__setitem__("LOCALAPPDATA", old_local)
+                        if old_local else os.environ.pop("LOCALAPPDATA", None))
+
+        def build():
+            buf, old = io.StringIO(), sys.stdout
+            sys.stdout = buf
+            try:
+                self.B.main(["--manifest", man])
+            finally:
+                sys.stdout = old
+            return buf.getvalue()
+
+        build()
+        surf = os.path.join(box, "BookReader", "surfaces")
+
+        def only(kind):
+            d = os.path.join(surf, kind)
+            f = [x for x in os.listdir(d) if x.endswith(".webp")][0]
+            with io.open(os.path.join(d, f), "rb") as fh:
+                return fh.read()
+
+        before = {k: only(k) for k in ("back", "spine")}
+
+        # BOTH branches: the back is keyed by its own filename and shared, the
+        # spine is keyed by book id. Replacing only the back left a revert of
+        # the per-book branch green, so both are exercised -- same filenames,
+        # different bytes, newer.
+        from PIL import Image
+        for name in ("back.webp", "spine.webp"):
+            p = os.path.join(work, name)
+            Image.open(p).convert("RGB").transpose(
+                Image.FLIP_LEFT_RIGHT).save(p, "WEBP", quality=70)
+            os.utime(p, (time.time() + 60, time.time() + 60))
+
+        text = build()
+        said = " ".join(text.split())[-110:]
+        for kind in ("back", "spine"):
+            self.assertNotEqual(before[kind], only(kind),
+                                "the replaced %s was not rebuilt; the shelf "
+                                "would keep the old one. Builder said: %s"
+                                % (kind, said))
+        self.assertIn("2 built", text,
+                      "two pictures changed, so exactly two faces should be "
+                      "rebuilt and the rest left alone: %s" % said)
 
     def test_a_cropped_or_rotated_layer_is_not_reported_as_a_mismatch(self):
         """A layer's declared size is what it is AFTER a crop and a rotation, so
