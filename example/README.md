@@ -38,7 +38,27 @@ every picture it names exists at the size it claims.
 
 **The art is a work in progress.** The front is approved; the spine and the back
 are stand-ins awaiting their finished design, so **take the geometry as the
-example and not the look**. The pictures are also WebP re-encodings of the PNG
+example and not the look**.
+
+Concretely, so you are not left wondering whether you have made a mistake:
+
+- **The back is a flat leather field with a plain rule frame**, and it carries
+  none of the front's motifs. A finished back in this house style is a
+  composition — the same frame vocabulary as the front, corner fittings, and the
+  book's own emblem centred on the board.
+- **There is front artwork bleeding down the right edge of it.** That is an
+  artefact of how the stand-in was made, not something you have done. Measured:
+  the last ninth of the width varies 2.9 times as much as the rest of the field,
+  and is more than twice as bright. It is left as it is because the binding is
+  going to be redone, and editing somebody's art to tidy a placeholder is not a
+  thing a repository should do quietly.
+- **The spine is lettered but plain** — raised bands, title and author, and
+  nothing else. A finished spine carries the fittings, the emblem at the head
+  and a volume plate at the foot.
+
+The geometry, which is what this pack is here to teach, is correct throughout:
+the widths, the board, the page block and the inset are all exactly what the
+settings produce. The pictures are also WebP re-encodings of the PNG
 masters at the same pixel sizes — 727 KB rather than 6.3 MB — which costs
 almost nothing visible, because the builder downscales to 768 px and re-encodes
 regardless: 249 KB of output against 263 KB from the masters.
