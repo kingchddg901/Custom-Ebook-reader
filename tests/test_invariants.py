@@ -7797,12 +7797,14 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         for ext in ("*.png", "*.webp", "*.jpg", "*.jpeg", "*.gif"):
             self.assertIn(ext, lines, "%s is no longer ignored, so a picture can "
                                       "now arrive without anyone deciding to add it" % ext)
-        self.assertEqual(sorted(["!fonts/*", "!example/*.epub"]),
+        self.assertEqual(sorted(["!fonts/*", "!example/*.epub",
+                                 "!example/binding/*.webp"]),
                          sorted(l for l in lines if l.startswith("!")),
                          "the un-ignoring lines in .gitignore have changed. There "
-                         "are exactly two and each was a decision: the fonts, and "
-                         "one public-domain example book. A third means something "
-                         "arrived in the tree without anyone choosing it.")
+                         "are exactly three and each was a decision: the fonts, "
+                         "one public-domain example book, and one book's binding "
+                         "art to practise on. Another means something arrived in "
+                         "the tree without anyone choosing it.")
 
     def test_nothing_here_names_whoever_wrote_it(self):
         """A home-directory path is a user name, and a user name in a public
@@ -8239,6 +8241,83 @@ class WhatThePublicRepoPromises(unittest.TestCase):
         self.assertEqual([], outside,
                          "a menu entry points at a document the strip removed: %s"
                          % outside)
+
+    def test_the_shipped_binding_pack_is_a_manifest_the_builder_can_run(self):
+        """`example/binding/` is one book's binding art, shipped so the pipeline
+        can be practised rather than only read about. Its manifest is therefore
+        two things at once: practice material, and a worked example of the format
+        MAKING-BINDINGS.md documents.
+
+        So it is checked against the document and against the builder rather than
+        against itself: every key it uses must be one the document names, and
+        every picture it points at must exist and be the size it claims. A
+        manifest that names a missing file is the single most likely way this
+        rots -- somebody tidies a filename and the pack silently stops building.
+
+        It is NOT built here. Building needs Pillow and writes 249 KB, and a
+        suite that produced art as a side effect would be a surprising one; the
+        build was run by hand and its output recorded in the commit.
+        """
+        d = os.path.join(self.root, "example", "binding")
+        if not os.path.isdir(d):
+            self.skipTest("no example/binding/ in this copy")
+        mp = os.path.join(d, "assembly.json")
+        self.assertTrue(os.path.isfile(mp), "the pack has no assembly.json")
+        with io.open(mp, encoding="utf-8") as fh:
+            man = json.load(fh)
+        doc = self.read("MAKING-BINDINGS.md")
+
+        # Every key the shipped manifest uses has to be documented.
+        keys = set(man) | {"errors"}
+        for b in man["books"]:
+            keys |= set(b) | set(b.get("house_edition") or {})
+            for face in b["faces"].values():
+                keys |= set(face)
+                for lay in face.get("layers") or []:
+                    keys |= set(lay)
+        undocumented = sorted(k for k in keys
+                              if k not in ("note", "spec_source", "basis", "words",
+                                           "chars", "author", "reading_order",
+                                           "library_epub", "spine_mm",
+                                           "text_block_mm", "leaves")
+                              and not re.search(r"`%s`" % re.escape(k), doc))
+        self.assertEqual([], undocumented,
+                         "the shipped manifest uses keys MAKING-BINDINGS.md does "
+                         "not document: %s" % undocumented)
+
+        # Every picture it points at exists, and is the size the manifest claims.
+        from reader import imgsize
+        self.assertEqual(1, len(man["books"]), "the pack is one book")
+        b = man["books"][0]
+        self.assertEqual("White Fang", b["title"])
+        wrong, refs = [], []
+        for key, face in b["faces"].items():
+            if face.get("image"):
+                refs.append((key, face["image"], face["w"], face["h"]))
+            for lay in face.get("layers") or []:
+                refs.append((key, lay["image"], None, None))
+        refs.append(("paper_texture", man["paper_texture"], None, None))
+        for key, rel, w, h in refs:
+            p = os.path.join(d, rel)
+            if not os.path.isfile(p):
+                wrong.append("%s: %s is missing" % (key, rel))
+                continue
+            if w:
+                with io.open(p, "rb") as fh:
+                    gw, gh, _fmt = imgsize.dims(fh.read(64))
+                if (gw, gh) != (w, h):
+                    wrong.append("%s: %s is %dx%d, manifest says %dx%d"
+                                 % (key, rel, gw, gh, w, h))
+        self.assertEqual([], wrong, "the shipped binding pack is inconsistent: %s"
+                                    % wrong)
+        self.assertGreaterEqual(len(refs), 6,
+                                "fewer pictures than a binding needs; is the pack "
+                                "complete?")
+        total = sum(os.path.getsize(os.path.join(d, f)) for f in os.listdir(d))
+        self.assertLess(total, 1500 * 1024,
+                        "the binding pack is %d KB. It was admitted at 727 KB of "
+                        "re-encoded practice art; this much suggests masters have "
+                        "been committed." % (total // 1024))
 
     def test_a_working_folder_kept_here_is_kept_out_of_the_repository(self):
         """`binding-scratch/` holds the working scripts behind the binding art --

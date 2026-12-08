@@ -1,0 +1,118 @@
+{
+ "board_width_px_at_1536": 14,
+ "books": [
+  {
+   "author": "Jack London",
+   "faces": {
+    "back": {
+     "h": 1536,
+     "image": "back.webp",
+     "w": 1024
+    },
+    "fore_edge": {
+     "h": 1536,
+     "layers": [
+      {
+       "h": 1536,
+       "image": "board-fore_edge-0.webp",
+       "w": 14,
+       "x": 0,
+       "y": 0
+      },
+      {
+       "crop": {
+        "h": 1496,
+        "w": 69,
+        "x": 213,
+        "y": 20
+       },
+       "h": 1496,
+       "image": "paper.webp",
+       "rotate_deg": 0,
+       "w": 69,
+       "x": 14,
+       "y": 20
+      },
+      {
+       "h": 1536,
+       "image": "board-fore_edge-2.webp",
+       "w": 14,
+       "x": 83,
+       "y": 0
+      }
+     ],
+     "recess_color": "#361c12",
+     "w": 97
+    },
+    "front": {
+     "h": 1536,
+     "image": "front.webp",
+     "w": 1024
+    },
+    "head": {
+     "h": 69,
+     "layers": [
+      {
+       "crop": {
+        "h": 1004,
+        "w": 69,
+        "x": 213,
+        "y": 266
+       },
+       "h": 69,
+       "image": "paper.webp",
+       "rotate_deg": 90,
+       "w": 1004,
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "w": 1004
+    },
+    "spine": {
+     "h": 1536,
+     "image": "spine.webp",
+     "w": 105
+    },
+    "tail": {
+     "h": 69,
+     "layers": [
+      {
+       "crop": {
+        "h": 1004,
+        "w": 69,
+        "x": 213,
+        "y": 362
+       },
+       "h": 69,
+       "image": "paper.webp",
+       "rotate_deg": 270,
+       "w": 1004,
+       "x": 0,
+       "y": 0
+      }
+     ],
+     "w": 1004
+    }
+   },
+   "house_edition": {
+    "basis": "words",
+    "height_px": 1536,
+    "leaves": 110,
+    "pages": 220,
+    "spine_mm": 15.95,
+    "spine_px": 105,
+    "text_block_mm": 10.45
+   },
+   "id": "6ad29105f7694e79",
+   "title": "White Fang"
+  }
+ ],
+ "errors": [],
+ "layer_origin": "top left",
+ "note": "One book's binding, shipped as practice material for tools/build_surfaces.py -- so the pipeline in MAKING-BINDINGS.md can be run and not only read. WORK IN PROGRESS, on the author's own account: the front is approved art, but the spine and the back are stand-ins awaiting the finished design, so take the geometry as the example and not the look. The pictures are WebP re-encodings of the PNG masters at the same pixel sizes -- 727 KB instead of 6.3 MB. The builder downscales to 768 and re-encodes anyway, so almost nothing of that reduction survives into what the shelf draws: 249 KB of faces against 263 KB from the masters. CC0 1.0, like the rest of the generated art.",
+ "paper_crop_units": "pixels",
+ "paper_texture": "paper.webp",
+ "rotation": "counterclockwise degrees",
+ "spec_source": "tools/house_spec.py defaults"
+}

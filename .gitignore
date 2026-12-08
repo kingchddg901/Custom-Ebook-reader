@@ -20,8 +20,8 @@
 # are something a reader runs rather than something already done.
 #
 # The rule above still refuses every other book, which is the point: this one is
-# in because somebody decided it, and a test asserts there are exactly two
-# un-ignoring lines in this file so a third cannot arrive quietly.
+# in because somebody decided it, and a test asserts the exact set of un-ignoring
+# lines in this file, so another cannot arrive quietly.
 !example/*.epub
 
 # Import receipts name where a book came from. reader/intake.py writes one per
@@ -66,6 +66,16 @@ access.log
 *.webp
 *.gif
 !fonts/*
+
+# The second deliberate exception: one book's binding art, as something to
+# practise the pipeline on. Six pictures and a manifest, 727 KB, dedicated CC0
+# along with the rest of the generated art. They are WebP re-encodings of the
+# PNG masters at the same pixel sizes -- practice material, not masters, and
+# `example/binding/assembly.json` says so in its own note. With these,
+# `tools/build_surfaces.py --manifest example/binding/assembly.json` runs for
+# real, which is the half of MAKING-BINDINGS.md that a document alone cannot
+# teach.
+!example/binding/*.webp
 
 # Python
 __pycache__/

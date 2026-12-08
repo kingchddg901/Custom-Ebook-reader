@@ -202,9 +202,21 @@ silently ruin a head or a tail if a generator assumes the other one.
 | --- | --- | --- |
 | `id` | **yes** | must match the reader's own book id, or the face serves nothing |
 | `title` | **yes** | carried into the index |
-| `house_edition` | **yes** | `pages` and `spine_px` are read; see above |
+| `house_edition` | **yes** | the arithmetic for this book; the fields below |
 | `faces` | **yes** | the six below |
 | `author`, `series`, `reading_order`, `library_epub` | no | provenance, and worth keeping |
+
+`house_edition` carries what the settings worked out for this one book. Only
+`pages` and `spine_px` are read by the builder; the rest is there so the number
+can be checked later rather than taken on trust.
+
+| key | what it is |
+| --- | --- |
+| `spine_px` | the spine's width in pixels — the one value the art must match |
+| `pages` | the page count the word count implied |
+| `height_px` | the authored height, `page_height_px` from the settings |
+| `spine_mm`, `text_block_mm`, `leaves` | the millimetre working, and roundings of it |
+| `basis` | what the page count was derived from; `words` here |
 
 ### Per face
 
@@ -315,6 +327,24 @@ The defaults reproduce the library this was recovered from exactly: **1,149 of
 1,149 spine widths identical** to a manifest produced by a different
 implementation before `house_spec.py` existed. (The 1,150th is the excluded
 book.)
+
+### Or practise on the one that ships
+
+`example/binding/` holds one book's art and a manifest, so steps 3 and 4 can be
+run before you make anything of your own:
+
+```
+python tools/build_surfaces.py --manifest example/binding/assembly.json
+```
+
+727 KB of art in, 249 KB of faces out, and `assembly.json` is a worked example
+of the format specified above. Two honest caveats: the art is a work in
+progress — the front is approved, the spine and back are stand-ins awaiting
+their finished design, so **take the geometry as the example and not the look**
+— and the pictures are WebP re-encodings of the PNG masters rather than the
+masters themselves. The pack also deliberately has no page leaf, so you get to
+see what a missing asset looks like: the builder says so, falls back to widening
+the fore-edge paper, and tells you the result is a placeholder.
 
 ### 3. Make the art, then build the faces
 

@@ -106,9 +106,9 @@ refuses HUFF/CDIC compression by name rather than producing something broken.
 python -m unittest tests.test_invariants
 ```
 
-414 tests, standard-library `unittest`, no pytest. All 414 are collected whether or not
-a library is present; **391 of them run with no library on the machine at all, and
-nothing fails or errors** — 378 if Pillow is absent too. The rest skip through explicit
+415 tests, standard-library `unittest`, no pytest. All 415 are collected whether or not
+a library is present; **392 of them run with no library on the machine at all, and
+nothing fails or errors** — 379 if Pillow is absent too. The rest skip through explicit
 guards, and one class-level skip stands in for 23 tests at once, which is why the number
 printed on this machine is higher without any test having appeared or vanished. Each
 test is written so it can actually fail, and most carry a note saying what makes it red.
@@ -132,6 +132,9 @@ file so a new dependency cannot slip in unrecorded.
 There is a book in the repository to try it on: `example/` holds Jack London's
 *White Fang*, 1906, public domain, 187 KB of prose and markup with no art. Five parts
 and twenty-five chapters, so the chapter menu has something real to show.
+`example/binding/` holds one book's binding art and a manifest, so the art
+pipeline can be run rather than only read — the art there is a work in progress,
+so take the geometry as the example and not the look.
 
 **[`GETTING-STARTED.md`](GETTING-STARTED.md) is how you point this at your own
 library.** The folder layout that becomes a shelf, the three optional data files
