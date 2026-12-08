@@ -56,8 +56,11 @@ DEFAULTS = {
     # pictures the shelf draws live under %LOCALAPPDATA%\BookReader\surfaces, so
     # the reader keeps working if this folder is moved or reorganised. Empty means
     # no bindings, and the shelf says so rather than failing.
-    "surfaces_manifest":
-        r"~\Documents\ChatGPT\Covers\Book Surfaces\Assembly\Library assembly.json",
+    # Empty by default: there is no sensible guess at where somebody else's art
+    # lives, and a default naming one particular machine's folders is worse than
+    # none -- it reads as an instruction. Point it at your own manifest, or leave
+    # it alone and the shelf draws flat covers. See MAKING-BINDINGS.md.
+    "surfaces_manifest": "",
 }
 
 

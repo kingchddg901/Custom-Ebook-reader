@@ -8095,6 +8095,71 @@ class WhatThePublicRepoPromises(unittest.TestCase):
                                   "backslash escape that was taken literally: %s"
                                   % bad)
 
+    def test_the_getting_started_filename_table_is_run_against_the_parser(self):
+        """The folder-and-filename convention is the one thing a stranger has to
+        get right, and it was written down nowhere until now. A table of worked
+        examples is the clearest way to state it and the easiest thing to get
+        subtly wrong, so every row is fed to `library._parse_filename` and the
+        answers compared.
+
+        The interesting rows are the ones that look like mistakes and are not.
+        `1636 - Mission to the Mughals - Eric Flint` has NO reading order,
+        because an order is one to three digits and a year is not a position in a
+        series. `12 - A Memory of Light` has no author, because there is no
+        second ` - `. If either ever changed, the table would quietly start
+        lying about the rule somebody is following.
+
+        RED if the parser changes, if a row is mistyped, or if the table is
+        removed.
+        """
+        from reader import library
+        doc = self.read("GETTING-STARTED.md")
+        rows = []
+        for line in doc.splitlines():
+            m = re.match(r"^\|\s*`([^`]+)`\s*\|(.*)\|\s*$", line.strip())
+            if not m:
+                continue
+            cells = [c.strip().strip("`") for c in m.group(2).split("|")]
+            if len(cells) != 3:
+                continue
+            rows.append((m.group(1), cells))
+        self.assertGreaterEqual(len(rows), 5,
+                                "fewer than five worked examples found in "
+                                "GETTING-STARTED.md; has the table moved?")
+        wrong = []
+        for stem, (order, title, author) in rows:
+            want = tuple("" if c == "—" else c for c in (order, title, author))
+            got = library._parse_filename(stem)
+            if got != want:
+                wrong.append("%r: table says %r, the parser says %r"
+                             % (stem, want, got))
+        self.assertEqual([], wrong,
+                         "GETTING-STARTED.md's filename table disagrees with "
+                         "reader/library.py: %s" % wrong)
+
+    def test_getting_started_names_the_columns_the_code_actually_uses(self):
+        """Three file formats are described there. Each is checked against its
+        own authority rather than against what I remember writing: the catalogue's
+        columns against import_books.FIELDS, which is what writes the file, and
+        the two CSV headers against the real files' first lines."""
+        doc = self.read("GETTING-STARTED.md")
+        import importlib.util
+        p = os.path.join(self.root, "tools", "import_books.py")
+        spec = importlib.util.spec_from_file_location("ib_doc", p)
+        ib = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ib)
+        missing = [f for f in ib.FIELDS if "`%s`" % f not in doc]
+        self.assertEqual([], missing,
+                         "catalogue columns in import_books.FIELDS that "
+                         "GETTING-STARTED.md does not name: %s" % missing)
+        for name in ("genres.csv", "subseries.csv"):
+            with io.open(os.path.join(self.root, "data", name),
+                         encoding="utf-8-sig") as fh:
+                header = fh.readline().strip()
+            self.assertIn(header, doc,
+                          "data/%s begins %r and GETTING-STARTED.md does not "
+                          "show that header" % (name, header))
+
     def test_a_working_folder_kept_here_is_kept_out_of_the_repository(self):
         """`binding-scratch/` holds the working scripts behind the binding art --
         three dozen probes, per-series checkers and compositors. They live in the

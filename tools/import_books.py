@@ -3,6 +3,10 @@
     python tools/import_books.py data/import-2026-11-20.json            # dry run
     python tools/import_books.py data/import-2026-11-20.json --write
 
+Those manifests are not in the repository -- they record where each book came
+from, which is nobody else's business, so `data/import-*.json` is ignored. Write
+your own; the format is below and is the whole of it.
+
 THIS WRITES TO THE LIBRARY, which nothing else in this project does except the cover
 embedder. So it is built to be boring:
 

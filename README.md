@@ -106,9 +106,9 @@ refuses HUFF/CDIC compression by name rather than producing something broken.
 python -m unittest tests.test_invariants
 ```
 
-411 tests, standard-library `unittest`, no pytest. All 411 are collected whether or not
-a library is present; **388 of them run with no library on the machine at all, and
-nothing fails or errors** — 375 if Pillow is absent too. The rest skip through explicit
+413 tests, standard-library `unittest`, no pytest. All 413 are collected whether or not
+a library is present; **390 of them run with no library on the machine at all, and
+nothing fails or errors** — 377 if Pillow is absent too. The rest skip through explicit
 guards, and one class-level skip stands in for 23 tests at once, which is why the number
 printed on this machine is higher without any test having appeared or vanished. Each
 test is written so it can actually fail, and most carry a note saying what makes it red.
@@ -128,6 +128,11 @@ of it with what each one actually asks for, and a test derives that list from th
 file so a new dependency cannot slip in unrecorded.
 
 ## Where the reasoning is
+
+**[`GETTING-STARTED.md`](GETTING-STARTED.md) is how you point this at your own
+library.** The folder layout that becomes a shelf, the three optional data files
+and what each one buys, and what a first run prints. Measured against a library
+the reader had never seen: it works with one line of configuration changed.
 
 `DESIGN.md` is the long document: what the pager's geometry is and why it is not
 negotiable by the book, why a repeated heading is not furniture, what counts as being in
